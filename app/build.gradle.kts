@@ -1,0 +1,86 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.didyme.glyphe"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.didyme.glyphe"
+        minSdk = 28
+        targetSdk = 35
+        versionCode = 5
+        versionName = "0.3.1"
+
+        // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
+        // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
+        // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone (20 Mo de moins).
+        ndk {
+            abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Provisoire : signé avec la clé de debug, faute de clé de publication.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    // Les modèles sont lus en mémoire projetée : ils doivent rester non compressés dans l'APK.
+    androidResources {
+        noCompress += "tflite"
+    }
+
+    // Bibliothèques natives compressées dans l'APK (décompressées à l'installation) :
+    // celle de ML Kit passe de 11 Mo à bien moins, et l'APK tient sous 30 Mo pour l'envoi.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    // Modèle latin embarqué dans l'APK : aucun téléchargement, fonctionne hors ligne
+    // dès l'installation (la variante « play-services » le téléchargerait au premier usage).
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    // PaddleOCR : interpréteur LiteRT classique, sur CPU (XNNPack).
+    implementation(libs.litert)
+
+    testImplementation(libs.junit)
+    // org.json d'Android n'est qu'un bouchon sur la JVM : les tests lisent leurs fixtures avec le vrai.
+    testImplementation(libs.org.json)
+
+}

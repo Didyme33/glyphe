@@ -1,0 +1,172 @@
+package com.didyme.glyphe
+
+import android.Manifest
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.didyme.glyphe.data.RecentsStore
+import com.didyme.glyphe.ui.EngineScreen
+import com.didyme.glyphe.ui.HomeScreen
+import com.didyme.glyphe.ui.ReaderScreen
+import com.didyme.glyphe.ui.TextActions
+import com.didyme.glyphe.ui.theme.G
+import com.didyme.glyphe.ui.theme.GlypheTheme
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    private val vm: GlypheViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleShare(intent)
+
+        val store = RecentsStore(this)
+        val internetDeclared = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET)
+
+        setContent {
+            GlypheTheme {
+                val s by vm.state.collectAsStateWithLifecycle()
+
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                    uri?.let(vm::open)
+                }
+                val shot = remember { cameraUri() }
+                val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+                    if (ok) vm.open(shot)
+                }
+
+                LaunchedEffect(s.message) {
+                    s.message?.let {
+                        Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+                        vm.consumeMessage()
+                    }
+                }
+
+                BackHandler(enabled = s.screen != Screen.Home) { vm.back() }
+
+                val engineName = vm.engines.first { it.id == s.engineId }.name
+                val actions = remember {
+                    TextActions(copy = ::copy, share = ::shareText, search = ::search)
+                }
+
+                AnimatedContent(s.screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
+                    when (screen) {
+                        Screen.Home -> HomeScreen(
+                            engineName = engineName,
+                            recents = s.recents,
+                            thumbnail = store::thumbnail,
+                            onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onCamera = {
+                                try { camera.launch(shot) } catch (e: ActivityNotFoundException) { vm.say("Aucune application photo") }
+                            },
+                            onPaste = ::paste,
+                            onRecent = vm::openRecent,
+                            onDeleteRecent = vm::deleteRecent,
+                            onEngine = { vm.go(Screen.Engine) },
+                        )
+                        Screen.Reader -> ReaderScreen(
+                            doc = s.doc,
+                            engineName = engineName,
+                            joinLines = s.joinLines,
+                            onJoinLines = vm::setJoinLines,
+                            actions = actions,
+                            onBack = vm::back,
+                            onEngine = { vm.go(Screen.Engine) },
+                        )
+                        Screen.Engine -> EngineScreen(
+                            engines = vm.engines,
+                            selectedId = s.engineId,
+                            doc = s.doc,
+                            bench = s.bench,
+                            benching = s.benching,
+                            internetDeclared = internetDeclared,
+                            onSelect = vm::selectEngine,
+                            onBench = { vm.benchmark() },
+                            onCopyReport = { copy(vm.report()); vm.say("Rapport copié") },
+                            onBack = vm::back,
+                        )
+                    }
+                }
+            }
+        }
+        window.decorView.setBackgroundColor(G.Bg.toArgb())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** Une image partagée depuis une autre application (Photos, capture d'écran…). */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent.type?.startsWith("image/") != true) return
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let(vm::open)
+    }
+
+    private fun cameraUri(): Uri {
+        val f = File(cacheDir, "camera").apply { mkdirs() }.resolve("photo.jpg")
+        return FileProvider.getUriForFile(this, "$packageName.files", f)
+    }
+
+    private fun paste() {
+        val cm = getSystemService(ClipboardManager::class.java)
+        val clip = cm.primaryClip
+        val uri = clip?.takeIf { c -> (0 until c.description.mimeTypeCount).any { c.description.getMimeType(it).startsWith("image/") } }
+            ?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
+        if (uri != null) vm.open(uri) else vm.say("Le presse-papiers ne contient pas d’image")
+    }
+
+    private fun copy(text: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glyphe", text))
+    }
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Confie la recherche à une autre application : Glyphe n'a pas accès à Internet. */
+    private fun search(text: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, text))
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))))
+            } catch (e: ActivityNotFoundException) {
+                vm.say("Aucune application pour rechercher")
+            }
+        }
+    }
+}

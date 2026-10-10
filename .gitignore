@@ -1,0 +1,21 @@
+# Build
+build/
+.gradle/
+.kotlin/
+*.apk
+dist/
+
+# Local
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Modèles intermédiaires régénérables (models-src : conversions, calibration)
+models-src/onnx/
+models-src/tfl/
+models-src/calib/
+models-src/*.npy
+__pycache__/
+.venv/
+*.log
