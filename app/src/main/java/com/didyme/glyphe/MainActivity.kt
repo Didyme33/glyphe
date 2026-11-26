@@ -35,6 +35,10 @@ import com.didyme.glyphe.ui.EngineScreen
 import com.didyme.glyphe.ui.HomeScreen
 import com.didyme.glyphe.ui.ReaderScreen
 import com.didyme.glyphe.ui.TextActions
+import com.didyme.glyphe.ui.TrActions
+import com.didyme.glyphe.ui.TrState
+import com.didyme.glyphe.ui.mo
+import com.didyme.reserve.client.Reserve
 import com.didyme.glyphe.ui.theme.G
 import com.didyme.glyphe.ui.theme.GlypheTheme
 import java.io.File
@@ -77,8 +81,20 @@ class MainActivity : ComponentActivity() {
 
                 val engineName = vm.engines.first { it.id == s.engineId }.name
                 val actions = remember {
-                    TextActions(copy = ::copy, share = ::shareText, search = ::search)
+                    TextActions(copy = ::copy, share = ::shareText, search = ::search, say = vm::say)
                 }
+                // La feuille de Réserve : au retour, ce qui attendait un modèle repart.
+                val reserve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.retryMissing() }
+                fun trActions(sheet: Boolean) = TrActions(
+                    install = { ids, purpose ->
+                        try { reserve.launch(Reserve.requestIntent(ids, purpose)) } catch (e: ActivityNotFoundException) { vm.say("Réserve est introuvable") }
+                    },
+                    retry = { vm.retryTr(sheet) },
+                    languages = { src, tgt -> vm.setLanguages(sheet, src, tgt) },
+                    pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) "prêt" else mo(vm.translator.sizeOf(it)) } },
+                )
+                val sheetActions = remember { trActions(true) }
+                val imageActions = remember { trActions(false) }
 
                 AnimatedContent(s.screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
                     when (screen) {
@@ -101,6 +117,12 @@ class MainActivity : ComponentActivity() {
                             joinLines = s.joinLines,
                             onJoinLines = vm::setJoinLines,
                             actions = actions,
+                            tr = TrState(
+                                sheet = s.sheetTr, image = s.imageTr, showTranslation = s.showTranslation,
+                                sheetActions = sheetActions, imageActions = imageActions,
+                                translateSelection = vm::translateSelection, translateImage = vm::translateImage,
+                                closeSheet = vm::closeSheetTr, closeImage = vm::closeImageTr, toggleOriginal = vm::toggleOriginal,
+                            ),
                             onBack = vm::back,
                             onEngine = { vm.go(Screen.Engine) },
                         )
@@ -121,6 +143,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         window.decorView.setBackgroundColor(G.Bg.toArgb())
+    }
+
+    /** Réserve a pu être installée ou remplie pendant que Glyphe était en arrière-plan. */
+    override fun onResume() {
+        super.onResume()
+        vm.retryMissing()
     }
 
     override fun onNewIntent(intent: Intent) {

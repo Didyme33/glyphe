@@ -54,7 +54,11 @@ import com.didyme.glyphe.text.Pt
 import com.didyme.glyphe.text.Quad
 import com.didyme.glyphe.text.Selection
 import com.didyme.glyphe.text.TextLayout
+import com.didyme.glyphe.translate.Ink
+import com.didyme.glyphe.translate.PaintedLine
 import com.didyme.glyphe.ui.theme.G
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -84,6 +88,10 @@ fun ImageTextView(
     onMenuVisible: (Boolean) -> Unit,
     onDragging: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** La traduction peinte sur l'image (mode « Traduire »), ou `null`. */
+    overlay: List<PaintedLine>? = null,
+    /** Une traduction est en cours : le balayage lumineux reprend. */
+    busy: Boolean = false,
     menu: @Composable () -> Unit,
 ) {
     val image = remember(bitmap) { bitmap.asImageBitmap() }
@@ -297,20 +305,21 @@ fun ImageTextView(
                         dstSize = IntSize(bitmap.width, bitmap.height),
                         filterQuality = FilterQuality.Medium,
                     )
-                    for (q in lineQuads) drawPath(q.path(), G.Lift)
+                    if (overlay != null) drawIntoCanvas { Ink.draw(it.nativeCanvas, overlay) }
+                    else for (q in lineQuads) drawPath(q.path(), G.Lift)
                     for (q in highlights) drawPath(q.path(), G.Highlight)
                 }
             }
 
             scene(scale, offset)
 
-            if (layout == null) {
-                // Lecture en cours : un balayage lumineux sur l'image.
+            if (layout == null || busy) {
+                // Lecture (ou traduction) en cours : un balayage lumineux sur l'image.
                 val top = offset.y
                 val h = bitmap.height * scale
                 val band = 90.dp.toPx()
                 val y = top + (h - band) * scanY
-                drawRect(Color(0x66000000), topLeft = Offset(offset.x, top), size = Size(bitmap.width * scale, h))
+                if (layout == null) drawRect(Color(0x66000000), topLeft = Offset(offset.x, top), size = Size(bitmap.width * scale, h))
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Transparent, 0.5f to G.Accent.copy(alpha = 0.35f), 1f to Color.Transparent,

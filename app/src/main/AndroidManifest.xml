@@ -9,6 +9,19 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!-- Traduction : emprunter les modèles de Réserve (apps signées avec la même clé). Déclarée
+         aussi ici, au cas où Glyphe serait installée avant Réserve. Réserve est la seule app de la
+         famille qui télécharge ; Glyphe reste sans Internet. -->
+    <permission
+        android:name="com.didyme.reserve.permission.MODELS"
+        android:label="Emprunter les modèles de Réserve"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
+
+    <queries>
+        <package android:name="com.didyme.reserve" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

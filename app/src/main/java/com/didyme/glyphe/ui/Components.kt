@@ -88,6 +88,10 @@ object Ic {
         "M10.2 19a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0",
     )
     /** Compteur aux trois quarts : l'arc ne touche pas les bords de la grille, rien n'est rogné. */
+    val Translate = stroke("M4 5h9", "M8.5 3v2", "M11 5c-.8 3.6-3.3 6.6-6.5 8", "M6.5 8.5c1.2 2 3 3.6 5 4.5", "M13 21l4-10 4 10", "M14.4 17.5h5.2")
+    val Eye = stroke("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
+    val Chevron = stroke("M7 10l5 5 5-5")
+    val Swap = stroke("M7 7h11l-3-3", "M17 17H6l3 3")
     val Gauge = stroke("M6.34 18.66A8 8 0 1 1 17.66 18.66", "M12 13l3.2-3.2", "M11 13a1 1 0 1 0 2 0a1 1 0 1 0-2 0")
 }
 

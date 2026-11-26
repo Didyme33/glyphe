@@ -1,8 +1,8 @@
 # Glyphe
 
-**Lire le texte d'une image et le sélectionner du doigt — hors ligne, sur Android.**
+**Lire le texte d'une image, le sélectionner du doigt et le traduire — hors ligne, sur Android.**
 
-Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Tout se passe sur le téléphone, et l'application **n'a même pas la permission Internet**.
+Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Il le **traduit** aussi, dans une feuille ou **posé sur l'image à la place de l'original**, comme Google Lens. Tout se passe sur le téléphone, et l'application **n'a même pas la permission Internet**.
 
 > Application personnelle, non publiée sur un store.
 
@@ -15,6 +15,8 @@ Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnab
 | 📷 **Ouvrir** | Une photo de la galerie, une prise de vue, ou une image partagée depuis n'importe quelle app (« Lire le texte »). |
 | ✋ **Sélectionner sur l'image** | Appui long sur un mot, poignées à faire glisser ; la sélection suit l'ordre de lecture, ligne par ligne, colonne par colonne. |
 | 📋 **Copier** | La sélection, ou *Copier tout* ; les lignes coupées et les césures sont recollées (réglable). |
+| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction dans une feuille, à copier ou partager. |
+| 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 📄 **Texte extrait** | Le texte complet dans une feuille, à copier ou partager. |
 | 🕘 **Récents** | Les dernières images lues, rouvertes en un geste. |
 | ⚙️ **Moteur** | Choix du moteur de lecture, mesures chronométrées et rapport détaillé à copier ; *Comparer ×5* pour départager les moteurs sur une vraie image. |
@@ -26,7 +28,8 @@ Interface sombre, un seul accent : le jaune surligneur.
 ## Confidentialité
 
 - **Aucune permission Internet** : elle est retirée du manifeste fusionné, et l'écran *Moteur* le vérifie à l'exécution.
-- Les modèles sont **embarqués dans l'APK** : rien à télécharger, rien qui sorte du téléphone.
+- Les modèles de lecture sont **embarqués dans l'APK** : rien à télécharger, rien qui sorte du téléphone.
+- Les modèles de traduction sont **empruntés à [Réserve](https://github.com/Didyme33/reserve)**, l'app de la famille qui seule télécharge (les mêmes que Touche et Verbatim, jamais en double). Réserve prête les fichiers en lecture seule ; Glyphe reste sans Internet.
 
 ---
 
@@ -43,6 +46,17 @@ L'alphabet latin couvre le français, l'anglais, l'allemand, le tchèque, le pol
 
 ---
 
+## Traduction
+
+Même moteur et mêmes modèles que **Touche** : [Bergamot](https://browser.mt/) (le moteur de Firefox Translations), un modèle par sens X↔anglais, les autres paires passent par l'anglais. 11 langues d'arrivée (FR EN ES DE IT PT NL PL CS UK RU) ; en départ, les 9 que la lecture latine sait lire.
+
+- **Langue de départ devinée bloc par bloc** (mots outils et lettres propres à chaque langue, plus l'indice de ML Kit quand il y en a un) ; on peut la fixer. La langue d'arrivée est retenue ; un texte déjà dans cette langue part vers l'anglais.
+- **Modèle manquant** : un bouton ouvre la feuille de Réserve (« Glyphe demande un modèle ») ; la traduction repart seule dès que le modèle est là.
+- **Sur l'image** : on traduit bloc par bloc (une phrase ne traverse pas deux colonnes), puis la traduction est **habillée mot à mot dans les lignes d'origine**, à la plus grande taille commune qui tient (jusqu'à 10 % de resserrement). Le papier est la médiane des couleurs autour de la ligne, l'encre celle des pixels qui s'en écartent le plus. Les titres en capitales sont traduits en minuscules puis remis en capitales (Bergamot les traduit mal tels quels).
+- Bergamot tourne dans le processus de Glyphe, sur un seul fil ; la couche native `reserve_fs.c` (reprise de Touche) lui présente les fichiers prêtés sous `/reserve/<modèle>/…`.
+
+---
+
 ## Architecture
 
 ```
@@ -55,8 +69,15 @@ app/src/main/java/com/didyme/glyphe/
 │                   reflow       remet dans l'ordre les fragments que ML Kit rend en désordre
 │                   Blocks       regroupe les lignes en paragraphes et en colonnes
 │                   Geometry     quadrilatères, distance de lecture (une poignée reste sur sa ligne)
+├── translate/      Traduction : Languages, LanguageGuess et Overlay (passages, habillage,
+│                   Kotlin pur testé sur la JVM), Translator (Bergamot + prêt de Réserve),
+│                   Ink (couleurs prises sur l'image, peinture de la traduction)
 ├── data/           Chargement d'image, récents, réglages
-└── ui/             Jetpack Compose : accueil, lecteur (ImageTextView), feuille de texte, moteur
+└── ui/             Jetpack Compose : accueil, lecteur (ImageTextView), feuille de texte,
+                    traduction (TranslateUi), moteur
+com/didyme/reserve/client/   Client de Réserve (copie de celui de Touche)
+com/didyme/verbatim/engine/  Bergamot : nom imposé par libbergamot-jni.so (compilée pour Verbatim)
+app/src/main/cpp/            reserve_fs.c : ouvre les fichiers prêtés pour la bibliothèque du moteur
 
 models-src/         Chaîne de préparation des modèles (Python)
 ├── proto.py        Prototype de référence ; le port Kotlin est testé contre ses sorties
@@ -66,13 +87,13 @@ models-src/         Chaîne de préparation des modèles (Python)
 └── samples/        Page de test (Proust) et son texte attendu
 ```
 
-Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et restent hors dépôt ; les modèles finaux sont dans `app/src/main/assets/paddle/`.
+Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et restent hors dépôt ; les modèles finaux sont dans `app/src/main/assets/paddle/`. `assets/catalog.json` = les entrées Bergamot du catalogue commun de Réserve (à resynchroniser si Réserve change de version de modèles).
 
 ---
 
 ## Compiler
 
-**Prérequis** : JDK 17, SDK Android (compileSdk 35, minSdk 28).
+**Prérequis** : JDK 17, SDK Android (compileSdk 35, minSdk 28), NDK 29 et CMake (couche de prêt de Réserve).
 
 ```sh
 # APK de test (arm64 + x86_64 pour l'émulateur)
@@ -81,18 +102,18 @@ Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et rest
 # APK release pour le téléphone (arm64 seul, minifié)
 ./gradlew -Ppixel assembleRelease
 
-# Tests JVM (mise en page du texte, blocs, port PaddleOCR contre des fixtures réelles)
+# Tests JVM (mise en page du texte, blocs, port PaddleOCR, langues, habillage de la traduction)
 ./gradlew testDebugUnitTest
 ```
 
-> L'APK release est signé avec la clé de debug (usage personnel).
+> L'APK release est signé avec la clé de debug (usage personnel) — la même que Réserve : c'est ce qui autorise le prêt des modèles (permission `signature`).
 
 ---
 
 ## Pile technique
 
-Kotlin 2.0 · Jetpack Compose (Material 3) · Coroutines · ML Kit Text Recognition v2 · LiteRT 1.4 + XNNPack · AGP 8.7
+Kotlin 2.0 · Jetpack Compose (Material 3) · Coroutines · ML Kit Text Recognition v2 · LiteRT 1.4 + XNNPack · Bergamot · AGP 8.7
 
 ## Licences des composants
 
-PaddleOCR et LiteRT : Apache 2.0 · ML Kit : conditions Google ML Kit · Polices Instrument Serif / Instrument Sans / JetBrains Mono : SIL OFL 1.1.
+PaddleOCR et LiteRT : Apache 2.0 · Bergamot : MPL 2.0, modèles Firefox Translations : MPL 2.0 / CC-BY-SA · ML Kit : conditions Google ML Kit · Polices Instrument Serif / Instrument Sans / JetBrains Mono : SIL OFL 1.1.

@@ -16,6 +16,18 @@ import com.didyme.glyphe.ocr.MlKitEngine
 import com.didyme.glyphe.ocr.OcrEngine
 import com.didyme.glyphe.ocr.OcrRun
 import com.didyme.glyphe.ocr.paddle.PaddleEngine
+import com.didyme.glyphe.text.Selection
+import com.didyme.glyphe.text.TextLayout
+import com.didyme.glyphe.translate.Ink
+import com.didyme.glyphe.translate.LanguageGuess
+import com.didyme.glyphe.translate.Languages
+import com.didyme.glyphe.translate.Overlay
+import com.didyme.glyphe.translate.PaintedLine
+import com.didyme.glyphe.translate.Translator
+import com.didyme.reserve.client.Reserve
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +71,38 @@ data class UiState(
     val benching: Boolean = false,
     val bench: List<Bench> = emptyList(),
     val message: String? = null,
+    /** Traduction de la sélection, montrée dans une feuille. */
+    val sheetTr: Tr? = null,
+    /** Traduction posée sur l'image (mode « Traduire »). */
+    val imageTr: Tr? = null,
+    /** En mode « Traduire » : `false` = on regarde l'original un instant. */
+    val showTranslation: Boolean = true,
+    val target: String = "fr",
+)
+
+enum class TrStatus { Working, Missing, NoReserve, Failed, Done }
+
+/**
+ * Une traduction : de [sel] (toute l'image si `null`), de [src] vers [tgt]. [srcAuto] : la
+ * langue de départ a été devinée (bloc par bloc), pas choisie.
+ */
+data class Tr(
+    val sel: Selection?,
+    val src: String,
+    val tgt: String,
+    val srcAuto: Boolean,
+    val status: TrStatus = TrStatus.Working,
+    /** Modèles à installer dans Réserve, et leur poids. */
+    val missing: List<String> = emptyList(),
+    val missingBytes: Long = 0,
+    val error: String? = null,
+    val source: String = "",
+    /** Le texte traduit (les passages déjà dans la langue d'arrivée restent tels quels). */
+    val text: String = "",
+    val lines: List<PaintedLine> = emptyList(),
+    val passages: Int = 0,
+    val translated: Int = 0,
+    val ms: Long = 0,
 )
 
 class GlypheViewModel(app: Application) : AndroidViewModel(app) {
@@ -76,6 +120,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             recents = store.list(),
             engineId = settings.engineId.takeIf { id -> engines.any { it.id == id } } ?: engines.first().id,
             joinLines = settings.joinLines,
+            target = settings.target,
         )
     )
     val state: StateFlow<UiState> = _state
@@ -103,7 +148,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load(decode: suspend (Application) -> Doc) {
         job?.cancel()
-        _state.update { it.copy(screen = Screen.Reader, doc = null) }
+        _state.update { it.copy(screen = Screen.Reader, doc = null, sheetTr = null, imageTr = null) }
+        trJob?.cancel()
         job = viewModelScope.launch {
             val doc = try {
                 withContext(Dispatchers.IO) { decode(getApplication()) }
@@ -140,7 +186,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     fun rerun() {
         val doc = _state.value.doc ?: return
         job?.cancel()
-        _state.update { it.copy(doc = doc.copy(run = null)) }
+        trJob?.cancel()
+        _state.update { it.copy(doc = doc.copy(run = null), sheetTr = null, imageTr = null) }
         job = viewModelScope.launch { recognize(doc) }
     }
 
@@ -198,6 +245,10 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 d.error?.let { appendLine("Erreur : $it") }
             }
+            listOfNotNull(s.sheetTr?.let { "feuille" to it }, s.imageTr?.let { "image" to it }).forEach { (k, t) ->
+                appendLine("Traduction ($k) : ${t.src}→${t.tgt}${if (t.srcAuto) " (devinée)" else ""} · ${t.status} · ${t.translated}/${t.passages} passages · ${t.ms} ms" +
+                    (t.error?.let { " · $it" } ?: "") + (if (t.missing.isNotEmpty()) " · manque ${t.missing.joinToString()}" else ""))
+            }
             s.bench.forEach {
                 if (it.error != null) appendLine("Banc ${it.engineName} : ÉCHEC — ${benchErrors[it.engineName] ?: it.error}")
                 else appendLine("Banc ${it.engineName} ×${it.runs} : médiane ${it.medianMs} ms (min ${it.minMs}, max ${it.maxMs}) · ${it.words} mots · ${it.backend}")
@@ -224,8 +275,127 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     fun say(msg: String) = _state.update { it.copy(message = msg) }
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
+    // --- Traduction ---------------------------------------------------------------------------------
+
+    val translator = Translator(app)
+    private var trJob: Job? = null
+    private var sheetJob: Job? = null
+
+    /** Réserve a installé ou supprimé un modèle : on relance ce qui attendait. */
+    private val reserveWatch = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            viewModelScope.launch {
+                translator.forget()
+                retryMissing()
+            }
+        }
+    }
+
+    init {
+        try { app.contentResolver.registerContentObserver(Reserve.MODELS, true, reserveWatch) } catch (_: Exception) {}
+    }
+
+    /** Traduit la sélection dans une feuille. */
+    fun translateSelection(sel: Selection) = startTr(sheet = true, sel = sel, src = null)
+
+    /** Pose la traduction sur l'image : toute l'image, ou seulement [sel]. */
+    fun translateImage(sel: Selection? = null) {
+        _state.update { it.copy(sheetTr = null, showTranslation = true) }
+        startTr(sheet = false, sel = sel, src = null)
+    }
+
+    fun closeSheetTr() { sheetJob?.cancel(); _state.update { it.copy(sheetTr = null) } }
+    fun closeImageTr() { trJob?.cancel(); _state.update { it.copy(imageTr = null) } }
+    fun toggleOriginal() = _state.update { it.copy(showTranslation = !it.showTranslation) }
+
+    /** Change les langues de la traduction en cours ([src] `null` = deviner). La langue d'arrivée est retenue. */
+    fun setLanguages(sheet: Boolean, src: String?, tgt: String) {
+        settings.target = tgt
+        _state.update { it.copy(target = tgt) }
+        val cur = (if (sheet) _state.value.sheetTr else _state.value.imageTr) ?: return
+        startTr(sheet, cur.sel, src, tgt)
+    }
+
+    /** Relance (après installation dans Réserve, ou après un échec). */
+    fun retryTr(sheet: Boolean) {
+        val cur = (if (sheet) _state.value.sheetTr else _state.value.imageTr) ?: return
+        startTr(sheet, cur.sel, cur.src.takeUnless { cur.srcAuto }, cur.tgt)
+    }
+
+    fun retryMissing() {
+        val s = _state.value
+        if (s.sheetTr?.status == TrStatus.Missing || s.sheetTr?.status == TrStatus.NoReserve) retryTr(true)
+        if (s.imageTr?.status == TrStatus.Missing || s.imageTr?.status == TrStatus.NoReserve) retryTr(false)
+    }
+
+    private fun startTr(sheet: Boolean, sel: Selection?, src: String?, tgtPref: String? = null) {
+        val doc = _state.value.doc ?: return
+        val layout = doc.run?.layout ?: return
+        val passages = Overlay.passages(layout, sel)
+        val hints = layout.blockLanguages
+        val whole = passages.joinToString("\n") { it.source }
+        // Un mot seul ne dit pas sa langue : on regarde alors toute l'image.
+        val dominant = src ?: LanguageGuess.guess(whole, dominantHint(layout))
+            ?: LanguageGuess.guess(layout.text(true), dominantHint(layout)) ?: dominantHint(layout) ?: "en"
+        // Un texte déjà dans la langue d'arrivée : on le traduit vers l'anglais (ou le français).
+        val pref = tgtPref ?: _state.value.target
+        val tgt = if (dominant == pref && tgtPref == null) (if (pref == "en") "fr" else "en") else pref
+        val langs = passages.map { p ->
+            when {
+                !LanguageGuess.hasWords(p.source) -> null
+                src != null -> src
+                else -> LanguageGuess.guess(p.source, hints.getOrNull(p.block)) ?: dominant
+            }?.takeIf { it != tgt }
+        }
+        val base = Tr(sel, dominant, tgt, src == null, source = passages.joinToString("\n\n") { it.source }, passages = passages.size)
+        fun put(t: Tr) = _state.update { s ->
+            if (s.doc?.recentId != doc.recentId) s
+            else if (sheet) s.copy(sheetTr = t) else s.copy(imageTr = t)
+        }
+        put(base)
+        val job = viewModelScope.launch {
+            val t0 = SystemClock.elapsedRealtime()
+            try {
+                val used = langs.filterNotNull().distinct()
+                if (used.isNotEmpty() && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
+                val missing = used.flatMap { withContext(Dispatchers.IO) { translator.missing(it, tgt) } }.distinct()
+                if (missing.isNotEmpty()) {
+                    put(base.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing)))
+                    return@launch
+                }
+                val out = passages.map { it.source }.toMutableList()
+                for (l in used) {
+                    val idx = langs.indices.filter { langs[it] == l }
+                    val done = translator.translate(idx.map { passages[it].source }, l, tgt)
+                    idx.forEachIndexed { k, i -> out[i] = done[k] }
+                }
+                // Rendu identique (un nom, un prix) : rien à poser sur l'image.
+                val changed = passages.indices.filter { langs[it] != null && !same(out[it], passages[it].source) }
+                val lines = if (sheet) emptyList() else withContext(Dispatchers.Default) {
+                    Ink.paint(doc.bitmap, changed.map { passages[it] to out[it] })
+                }
+                put(base.copy(
+                    status = TrStatus.Done, text = out.joinToString("\n\n"), lines = lines,
+                    translated = changed.size, ms = SystemClock.elapsedRealtime() - t0,
+                ))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                put(base.copy(status = TrStatus.Failed, error = e.message ?: e.javaClass.simpleName))
+            }
+        }
+        // Une feuille et l'image se traduisent chacune de leur côté : seule la précédente du même genre est annulée.
+        if (sheet) { sheetJob?.cancel(); sheetJob = job } else { trJob?.cancel(); trJob = job }
+    }
+
+    private fun same(a: String, b: String) = a.filter { it.isLetterOrDigit() }.equals(b.filter { it.isLetterOrDigit() }, ignoreCase = true)
+
+    private fun dominantHint(l: TextLayout) = l.blockLanguages.filterNotNull().filter { it in Languages.READABLE }
+        .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
     override fun onCleared() {
         engines.forEach { it.close() }
+        try { getApplication<Application>().contentResolver.unregisterContentObserver(reserveWatch) } catch (_: Exception) {}
     }
 }
 

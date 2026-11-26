@@ -36,6 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.didyme.glyphe.Doc
+import com.didyme.glyphe.Tr
+import com.didyme.glyphe.TrStatus
+import androidx.activity.compose.BackHandler
 import com.didyme.glyphe.text.Selection
 import com.didyme.glyphe.ui.theme.G
 import com.didyme.glyphe.ui.theme.Mono
@@ -47,6 +50,21 @@ class TextActions(
     val copy: (String) -> Unit,
     val share: (String) -> Unit,
     val search: (String) -> Unit,
+    val say: (String) -> Unit,
+)
+
+/** La traduction, vue de l'écran de lecture. */
+class TrState(
+    val sheet: Tr?,
+    val image: Tr?,
+    val showTranslation: Boolean,
+    val sheetActions: TrActions,
+    val imageActions: TrActions,
+    val translateSelection: (Selection) -> Unit,
+    val translateImage: (Selection?) -> Unit,
+    val closeSheet: () -> Unit,
+    val closeImage: () -> Unit,
+    val toggleOriginal: () -> Unit,
 )
 
 private sealed interface Bottom {
@@ -62,6 +80,7 @@ fun ReaderScreen(
     joinLines: Boolean,
     onJoinLines: (Boolean) -> Unit,
     actions: TextActions,
+    tr: TrState,
     onBack: () -> Unit,
     onEngine: () -> Unit,
 ) {
@@ -73,6 +92,11 @@ fun ReaderScreen(
     var copied by remember(key) { mutableStateOf<Bottom.Copied?>(null) }
     var sheet by remember(key) { mutableStateOf(false) }
     var everSelected by remember(key) { mutableStateOf(false) }
+    var trText by remember(key) { mutableStateOf(false) }
+    var trLangs by remember(key) { mutableStateOf(false) }
+    val imageTr = tr.image
+
+    BackHandler(enabled = imageTr != null) { tr.closeImage() }
 
     LaunchedEffect(copied) {
         if (copied != null) {
@@ -124,6 +148,8 @@ fun ReaderScreen(
                             selection = it
                             if (it != null) everSelected = true
                         },
+                        overlay = imageTr?.takeIf { it.status == TrStatus.Done && tr.showTranslation }?.lines,
+                        busy = imageTr?.status == TrStatus.Working,
                         menuVisible = menu,
                         onMenuVisible = { menu = it },
                         onDragging = { dragging = it },
@@ -132,7 +158,8 @@ fun ReaderScreen(
                         if (sel != null && layout != null) {
                             val items = buildList {
                                 add(MenuItem("Copier") { copy(sel) })
-                                if (sel != layout.all) add(MenuItem("Tout sélectionner") { selection = layout.all; menu = true })
+                                add(MenuItem("Traduire") { tr.translateSelection(sel); menu = false })
+                                if (sel != layout.all) add(MenuItem("Tout sélectionner", Ic.SelectAll) { selection = layout.all; menu = true })
                                 add(MenuItem("Partager", Ic.Share) { actions.share(layout.text(sel, joinLines)); menu = false })
                                 if (sel.count <= 12) add(MenuItem("Rechercher", Ic.Search) { actions.search(layout.text(sel, true)); menu = false })
                             }
@@ -143,6 +170,7 @@ fun ReaderScreen(
                         doc.error != null -> "La lecture a échoué. Essayez un autre moteur."
                         layout == null -> null
                         wordCount == 0 -> "Aucun texte trouvé dans cette image"
+                        imageTr != null -> null
                         !everSelected -> "Appui long sur un mot pour sélectionner"
                         else -> null
                     }
@@ -166,8 +194,16 @@ fun ReaderScreen(
             }
             Box(
                 Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
-                    .fillMaxWidth().height(116.dp).clip(RoundedCornerShape(28.dp)).background(G.Surf),
+                    .fillMaxWidth().height(if (imageTr != null) 176.dp else 116.dp).clip(RoundedCornerShape(28.dp)).background(G.Surf),
             ) {
+              if (imageTr != null) {
+                TranslateBar(
+                    tr = imageTr, showTranslation = tr.showTranslation, actions = tr.imageActions,
+                    onLanguages = { trLangs = true }, onToggle = tr.toggleOriginal, onText = { trText = true },
+                    onCopy = { actions.copy(imageTr.text); actions.say("Traduction copiée") },
+                    onClose = tr.closeImage,
+                )
+              } else {
                 AnimatedContent(bottom, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bottom",
                     contentKey = { it::class }) { b ->
                     when (b) {
@@ -179,6 +215,7 @@ fun ReaderScreen(
                                 selection = layout?.all; menu = true; everSelected = true
                             }, enabled = has)
                             ActionTile(Ic.Text, "Texte brut", { sheet = true }, enabled = has)
+                            ActionTile(Ic.Translate, "Traduire", { selection = null; menu = false; tr.translateImage(null) }, enabled = has)
                             ActionTile(Ic.Copy, "Copier tout", { layout?.all?.let { copy(it) } }, primary = true, enabled = has)
                         }
                         is Bottom.Dragging -> Column(
@@ -213,6 +250,7 @@ fun ReaderScreen(
                         }
                     }
                 }
+              }
             }
         }
 
@@ -226,6 +264,26 @@ fun ReaderScreen(
                 onDismiss = { sheet = false },
             )
         }
+
+        tr.sheet?.let { t ->
+            TranslateSheet(
+                tr = t, actions = tr.sheetActions,
+                onCopy = { actions.copy(it); actions.say("Traduction copiée") },
+                onShare = actions.share,
+                onOnImage = { tr.translateImage(t.sel); selection = null; menu = false },
+                onDismiss = tr.closeSheet,
+            )
+        }
+        if (trText && imageTr != null) {
+            TranslateSheet(
+                tr = imageTr, actions = tr.imageActions,
+                onCopy = { actions.copy(it); actions.say("Traduction copiée") },
+                onShare = actions.share,
+                onOnImage = { trText = false },
+                onDismiss = { trText = false },
+            )
+        }
+        if (trLangs && imageTr != null) LanguageSheet(imageTr, tr.imageActions) { trLangs = false }
     }
 }
 

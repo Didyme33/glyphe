@@ -7,13 +7,14 @@ plugins {
 android {
     namespace = "com.didyme.glyphe"
     compileSdk = 35
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.1"
+        versionCode = 6
+        versionName = "0.4.0"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
@@ -52,6 +53,9 @@ android {
     packaging {
         jniLibs.useLegacyPackaging = true
     }
+
+    // Couche de prêt de Réserve (reserve_fs.c) : présente à Bergamot les modèles empruntés.
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 
     buildFeatures {
         compose = true
