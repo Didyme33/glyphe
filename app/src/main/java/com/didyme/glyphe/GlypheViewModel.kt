@@ -303,8 +303,11 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         try { app.contentResolver.registerContentObserver(Reserve.MODELS, true, reserveWatch) } catch (_: Exception) {}
     }
 
-    /** Traduit la sélection dans une feuille. */
-    fun translateSelection(sel: Selection) = startTr(sheet = true, sel = sel, src = null)
+    /** Gemma pour la feuille ouverte seulement : chaque nouvelle traduction repart de Bergamot. */
+    private var sheetGemma = false
+
+    /** Traduit la sélection dans une feuille, avec Bergamot. */
+    fun translateSelection(sel: Selection) { sheetGemma = false; startTr(sheet = true, sel = sel, src = null) }
 
     /** Pose la traduction sur l'image : toute l'image, ou seulement [sel]. */
     fun translateImage(sel: Selection? = null) {
@@ -312,9 +315,9 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         startTr(sheet = false, sel = sel, src = null)
     }
 
-    /** Gemma ou Bergamot pour la sélection : retenu, et la feuille ouverte est retraduite. */
+    /** Gemma ou Bergamot pour la feuille ouverte : elle est retraduite (non retenu). */
     fun setGemma(on: Boolean) {
-        settings.translateGemma = on
+        sheetGemma = on
         retryTr(true)
     }
 
@@ -362,7 +365,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             }?.takeIf { it != tgt }
         }
         val source = passages.joinToString("\n\n") { it.source }
-        val wantGemma = sheet && settings.translateGemma
+        val wantGemma = sheet && sheetGemma
         // Gemma pour la sélection, sauf texte trop long pour son contexte.
         val useGemma = wantGemma && source.length <= GemmaTranslator.MAX_CHARS && langs.any { it != null }
         val base = Tr(sel, dominant, tgt, src == null, source = source, passages = passages.size,

@@ -19,8 +19,4 @@ class Settings(context: Context) {
         get() = prefs.getString("target", "fr") ?: "fr"
         set(v) = prefs.edit().putString("target", v).apply()
 
-    /** La sélection se traduit avec Gemma si on l a choisi (Bergamot par défaut). L image reste sur Bergamot. */
-    var translateGemma: Boolean
-        get() = prefs.getBoolean("translateGemma", false)
-        set(v) = prefs.edit().putBoolean("translateGemma", v).apply()
 }
