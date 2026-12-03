@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
                     retry = { vm.retryTr(sheet) },
                     languages = { src, tgt -> vm.setLanguages(sheet, src, tgt) },
                     pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) "prêt" else mo(vm.translator.sizeOf(it)) } },
+                    setGemma = { vm.setGemma(it) },
                 )
                 val sheetActions = remember { trActions(true) }
                 val imageActions = remember { trActions(false) }

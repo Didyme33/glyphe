@@ -56,7 +56,25 @@ class TrActions(
     val languages: (String?, String) -> Unit,
     /** Poids et état des modèles pour une paire : « prêt » ou « 73 Mo ». */
     val pairState: (String, String) -> String,
+    /** Feuille de la sélection : Gemma (vrai) ou Bergamot. */
+    val setGemma: (Boolean) -> Unit = {},
 )
+
+/** Le moteur de la sélection : « Gemma | Bergamot », l'actif en surbrillance. */
+@Composable
+fun EngineChip(gemma: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(G.Surf2).padding(3.dp)) {
+        listOf("Gemma" to true, "Bergamot" to false).forEach { (name, isGemma) ->
+            val on = gemma == isGemma
+            Text(
+                name,
+                style = T.Label.copy(fontSize = 13.sp, color = if (on) G.Bg else G.Ink2),
+                modifier = Modifier.clip(RoundedCornerShape(17.dp)).background(if (on) G.Accent else Color.Transparent)
+                    .tap { if (!on) onChange(isGemma) }.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
 
 /** « Anglais → Français », cliquable : ouvre le choix des langues. */
 @Composable
@@ -82,11 +100,12 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
         TrStatus.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), color = G.Accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
-            Text("Traduction ${Languages.pair(tr.src, tr.tgt)}…", style = T.Small, maxLines = 2)
+            Text(if (tr.engine == "Gemma") "Gemma se prépare… quelques secondes" else "Traduction ${Languages.pair(tr.src, tr.tgt)}…", style = T.Small, maxLines = 2)
         }
         TrStatus.Missing -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "La traduction ${Languages.pair(tr.src, tr.tgt)} s’installe dans Réserve · ${mo(tr.missingBytes)}",
+                if (tr.engine == "Gemma") "Gemma 4 E2B s’installe dans Réserve · ${mo(tr.missingBytes)} (ou choisissez Bergamot)"
+                else "La traduction ${Languages.pair(tr.src, tr.tgt)} s’installe dans Réserve · ${mo(tr.missingBytes)}",
                 style = T.Small, modifier = Modifier.weight(1f), maxLines = if (compact) 3 else 4,
             )
             Spacer(Modifier.width(12.dp))
@@ -140,11 +159,17 @@ fun TranslateSheet(
                 LanguagePicker(tr, actions, Modifier.weight(1f)) { picking = false }
                 return@Column
             }
-            PairChip(tr, { picking = true })
+            if (tr.canGemma) Row(verticalAlignment = Alignment.CenterVertically) {
+                PairChip(tr, { picking = true }, Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                EngineChip(tr.gemma, actions.setGemma)
+            } else PairChip(tr, { picking = true })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(tr.source, style = T.Small.copy(color = G.Ink3), maxLines = 6, overflow = TextOverflow.Ellipsis)
                 Hairline()
                 when {
+                    // Gemma écrit : le texte arrive au fil de l'eau.
+                    tr.status == TrStatus.Working && tr.text.isNotEmpty() -> Text(tr.text, style = T.Body.copy(color = G.Ink.copy(alpha = 0.7f)))
                     tr.status != TrStatus.Done -> TrNotice(tr, actions)
                     tr.translated == 0 -> Text("Ce texte est déjà en ${Languages.name(tr.tgt).lowercase()}.", style = T.Small)
                     else -> SelectionContainer { Text(tr.text, style = T.Body.copy(color = G.Ink.copy(alpha = 0.94f))) }
@@ -240,8 +265,9 @@ fun TranslateBar(
 }
 
 private fun meta(tr: Tr) = when (tr.status) {
-    TrStatus.Done -> listOf(seconds(tr.ms), "Bergamot", "hors ligne").joinToString(" · ")
-    else -> "Bergamot · hors ligne"
+    TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, "hors ligne").joinToString(" · ")
+    TrStatus.Working -> if (tr.engine == "Gemma" && tr.text.isNotEmpty()) "Gemma écrit… · hors ligne" else "${tr.engine} · hors ligne"
+    else -> "${tr.engine} · hors ligne"
 }
 
 fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f Go".format(Locale.FRANCE, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} Mo"

@@ -23,6 +23,7 @@ import com.didyme.glyphe.translate.LanguageGuess
 import com.didyme.glyphe.translate.Languages
 import com.didyme.glyphe.translate.Overlay
 import com.didyme.glyphe.translate.PaintedLine
+import com.didyme.glyphe.translate.GemmaTranslator
 import com.didyme.glyphe.translate.Translator
 import com.didyme.reserve.client.Reserve
 import android.database.ContentObserver
@@ -103,6 +104,11 @@ data class Tr(
     val passages: Int = 0,
     val translated: Int = 0,
     val ms: Long = 0,
+    /** Le moteur qui traduit (ou traduira). */
+    val engine: String = "Bergamot",
+    /** Feuille de la sélection : le choix Gemma / Bergamot est proposé ; [gemma] = Gemma choisi. */
+    val canGemma: Boolean = false,
+    val gemma: Boolean = false,
 )
 
 class GlypheViewModel(app: Application) : AndroidViewModel(app) {
@@ -278,6 +284,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     // --- Traduction ---------------------------------------------------------------------------------
 
     val translator = Translator(app)
+    val gemma = GemmaTranslator(app)
     private var trJob: Job? = null
     private var sheetJob: Job? = null
 
@@ -286,6 +293,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         override fun onChange(selfChange: Boolean) {
             viewModelScope.launch {
                 translator.forget()
+                gemma.forget()
                 retryMissing()
             }
         }
@@ -302,6 +310,12 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     fun translateImage(sel: Selection? = null) {
         _state.update { it.copy(sheetTr = null, showTranslation = true) }
         startTr(sheet = false, sel = sel, src = null)
+    }
+
+    /** Gemma ou Bergamot pour la sélection : retenu, et la feuille ouverte est retraduite. */
+    fun setGemma(on: Boolean) {
+        settings.translateGemma = on
+        retryTr(true)
     }
 
     fun closeSheetTr() { sheetJob?.cancel(); _state.update { it.copy(sheetTr = null) } }
@@ -347,7 +361,12 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                 else -> LanguageGuess.guess(p.source, hints.getOrNull(p.block)) ?: dominant
             }?.takeIf { it != tgt }
         }
-        val base = Tr(sel, dominant, tgt, src == null, source = passages.joinToString("\n\n") { it.source }, passages = passages.size)
+        val source = passages.joinToString("\n\n") { it.source }
+        val wantGemma = sheet && settings.translateGemma
+        // Gemma pour la sélection, sauf texte trop long pour son contexte.
+        val useGemma = wantGemma && source.length <= GemmaTranslator.MAX_CHARS && langs.any { it != null }
+        val base = Tr(sel, dominant, tgt, src == null, source = source, passages = passages.size,
+            engine = if (useGemma) "Gemma" else "Bergamot", canGemma = sheet, gemma = wantGemma)
         fun put(t: Tr) = _state.update { s ->
             if (s.doc?.recentId != doc.recentId) s
             else if (sheet) s.copy(sheetTr = t) else s.copy(imageTr = t)
@@ -358,6 +377,23 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val used = langs.filterNotNull().distinct()
                 if (used.isNotEmpty() && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
+                if (useGemma) {
+                    if (!withContext(Dispatchers.IO) { gemma.installed() }) {
+                        put(base.copy(status = TrStatus.Missing, missing = listOf(GemmaTranslator.MODEL), missingBytes = gemma.sizeBytes))
+                        return@launch
+                    }
+                    var last = 0L
+                    val out = gemma.translate(source, dominant, tgt) { partial ->
+                        // Au plus un rafraîchissement toutes les 80 ms.
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - last > 80) { last = now; put(base.copy(text = partial)) }
+                    }
+                    put(base.copy(
+                        status = TrStatus.Done, text = out,
+                        translated = if (same(out, source)) 0 else passages.size, ms = SystemClock.elapsedRealtime() - t0,
+                    ))
+                    return@launch
+                }
                 val missing = used.flatMap { withContext(Dispatchers.IO) { translator.missing(it, tgt) } }.distinct()
                 if (missing.isNotEmpty()) {
                     put(base.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing)))

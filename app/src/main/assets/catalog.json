@@ -718,5 +718,36 @@
     "url": "https://huggingface.co/TiberiuCristianLeon/Bergamot/resolve/main/base-memory/enru/vocab.enru.spm"
    }
   ]
+ },
+ {
+  "id": "gemma-4-e2b-litert",
+  "name": "Gemma 4 E2B · LiteRT",
+  "kind": "llm",
+  "engine": "litert",
+  "languages": [
+   "fr",
+   "en",
+   "es",
+   "de",
+   "it",
+   "pt",
+   "nl",
+   "pl",
+   "cs",
+   "uk",
+   "ru"
+  ],
+  "forcedLanguage": false,
+  "streaming": false,
+  "sizeBytes": 2588147712,
+  "files": [
+   {
+    "role": "model",
+    "path": "gemma-4-E2B-it.litertlm",
+    "size": 2588147712,
+    "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+    "url": "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
+   }
+  ]
  }
 ]

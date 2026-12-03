@@ -13,8 +13,8 @@ android {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
@@ -39,9 +39,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     // Les modèles sont lus en mémoire projetée : ils doivent rester non compressés dans l'APK.
     androidResources {
@@ -60,6 +57,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -82,6 +85,9 @@ dependencies {
 
     // PaddleOCR : interpréteur LiteRT classique, sur CPU (XNNPack).
     implementation(libs.litert)
+
+    // Gemma 4 E2B (LiteRT-LM) : traduction de la sélection, modèle emprunté à Réserve.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
 
     testImplementation(libs.junit)
     // org.json d'Android n'est qu'un bouchon sur la JVM : les tests lisent leurs fixtures avec le vrai.
