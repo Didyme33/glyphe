@@ -121,6 +121,10 @@ Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et rest
 
 Kotlin 2.0 · Jetpack Compose (Material 3) · Coroutines · ML Kit Text Recognition v2 · LiteRT 1.4 + XNNPack · Bergamot · AGP 8.7
 
+## Licence
+
+Code de Glyphe : GNU GPL v3 (`LICENSE`).
+
 ## Licences des composants
 
 PaddleOCR et LiteRT : Apache 2.0 · Bergamot : MPL 2.0, modèles Firefox Translations : MPL 2.0 / CC-BY-SA · ML Kit : conditions Google ML Kit · Polices Instrument Serif / Instrument Sans / JetBrains Mono : SIL OFL 1.1 (`OFL-instrumentserif.txt`, `OFL-instrumentsans.txt`, `OFL-jetbrainsmono.txt`).
