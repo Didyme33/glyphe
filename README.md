@@ -6,6 +6,13 @@ Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnab
 
 > Application personnelle, non publiée sur un store.
 
+<p align="center">
+  <img src="docs/captures/accueil.png" width="200" alt="L'accueil : ouvrir une image, prendre une photo ou coller">
+  <img src="docs/captures/selection.png" width="200" alt="Un paragraphe sélectionné du doigt sur la photo d'une page">
+  <img src="docs/captures/traduction.png" width="200" alt="La sélection traduite en anglais par Bergamot, hors ligne">
+  <img src="docs/captures/sur-image.png" width="200" alt="La traduction posée sur l'image, à la place du texte d'origine">
+</p>
+
 ---
 
 ## Ce que fait l'application
@@ -116,4 +123,4 @@ Kotlin 2.0 · Jetpack Compose (Material 3) · Coroutines · ML Kit Text Recognit
 
 ## Licences des composants
 
-PaddleOCR et LiteRT : Apache 2.0 · Bergamot : MPL 2.0, modèles Firefox Translations : MPL 2.0 / CC-BY-SA · ML Kit : conditions Google ML Kit · Polices Instrument Serif / Instrument Sans / JetBrains Mono : SIL OFL 1.1.
+PaddleOCR et LiteRT : Apache 2.0 · Bergamot : MPL 2.0, modèles Firefox Translations : MPL 2.0 / CC-BY-SA · ML Kit : conditions Google ML Kit · Polices Instrument Serif / Instrument Sans / JetBrains Mono : SIL OFL 1.1 (`OFL-instrumentserif.txt`, `OFL-instrumentsans.txt`, `OFL-jetbrainsmono.txt`).
