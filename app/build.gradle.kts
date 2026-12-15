@@ -13,8 +13,8 @@ android {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 10
+        versionName = "0.5.3"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
@@ -66,6 +66,13 @@ kotlin {
     }
 }
 
+
+// LiteRT 2.x tire les bibliothèques Google Play (livraison de modèles par le Play Store,
+// AiPackModelProvider) : jamais utilisées ici, et elles ajoutaient des services au manifeste.
+// (com.google.android.gms reste : ML Kit en a besoin.)
+configurations.configureEach {
+    exclude(group = "com.google.android.play")
+}
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -87,7 +94,7 @@ dependencies {
     implementation(libs.litert)
 
     // Gemma 4 E2B (LiteRT-LM) : traduction de la sélection, modèle emprunté à Réserve.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
 
     testImplementation(libs.junit)
     // org.json d'Android n'est qu'un bouchon sur la JVM : les tests lisent leurs fixtures avec le vrai.

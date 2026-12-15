@@ -92,7 +92,8 @@ class GemmaTranslator(context: Context) {
     private fun prepare(): Engine {
         engine?.let { return it }
         val m = spec ?: error("Gemma absent du catalogue")
-        if (!hooked) { System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
+        // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
+        if (!hooked) { System.loadLibrary("LiteRt"); ReserveFs.hook("libLiteRt.so"); System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
         if (!lent) { Reserve.lend(ctx, MODEL, "Traduire le texte sélectionné"); lent = true }
         val t0 = System.nanoTime()
         val cache = File(ctx.noBackupFilesDir, "litertlm-cache").apply { mkdirs() }

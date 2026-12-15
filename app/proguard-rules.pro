@@ -5,3 +5,6 @@
 
 # LiteRT-LM (traduction par Gemma) : classes lues par le code natif.
 -keep class com.google.ai.edge.litertlm.** { *; }
+
+# LiteRT 2.x : la livraison de modèles par le Play Store (AiPackModelProvider), exclue, n'est jamais appelée.
+-dontwarn com.google.android.play.**

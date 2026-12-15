@@ -10,7 +10,7 @@ coroutines = "1.9.0"
 coroutinesPlayServices = "1.9.0"
 junit = "4.13.2"
 orgJson = "20240303"
-litert = "1.4.2"
+litert = "2.4.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
