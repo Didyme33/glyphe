@@ -18,7 +18,7 @@
          famille qui télécharge ; Glyphe reste sans Internet. -->
     <permission
         android:name="com.didyme.reserve.permission.MODELS"
-        android:label="Emprunter les modèles de Réserve"
+        android:label="@string/reserve_permission_label"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
 
@@ -43,7 +43,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter android:label="Lire le texte">
+            <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />

@@ -113,7 +113,7 @@ class Translator(context: Context) {
             hooked = true
         }
         if (lent.add(m.id)) {
-            try { Reserve.lend(ctx, m.id, "Traduire le texte des images") } catch (e: Exception) { lent.remove(m.id); throw e }
+            try { Reserve.lend(ctx, m.id, com.didyme.glyphe.L("Traduire le texte des images", "Translate the text in images")) } catch (e: Exception) { lent.remove(m.id); throw e }
         }
         return "/reserve/${m.id}"
     }

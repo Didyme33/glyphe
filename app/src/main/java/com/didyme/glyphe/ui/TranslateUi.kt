@@ -1,5 +1,7 @@
 package com.didyme.glyphe.ui
 
+import com.didyme.glyphe.L
+import com.didyme.glyphe.plural
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -100,25 +102,25 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
         TrStatus.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), color = G.Accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
-            Text(if (tr.engine == "Gemma") "Gemma se prépare… quelques secondes" else "Traduction ${Languages.pair(tr.src, tr.tgt)}…", style = T.Small, maxLines = 2)
+            Text(if (tr.engine == "Gemma") L("Gemma se prépare… quelques secondes", "Gemma is getting ready… a few seconds") else L("Traduction", "Translating") + " ${Languages.pair(tr.src, tr.tgt)}…", style = T.Small, maxLines = 2)
         }
         TrStatus.Missing -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (tr.engine == "Gemma") "Gemma 4 E2B s’installe dans Réserve · ${mo(tr.missingBytes)} (ou choisissez Bergamot)"
-                else "La traduction ${Languages.pair(tr.src, tr.tgt)} s’installe dans Réserve · ${mo(tr.missingBytes)}",
+                if (tr.engine == "Gemma") L("Gemma 4 E2B s’installe dans Réserve · ${mo(tr.missingBytes)} (ou choisissez Bergamot)", "Gemma 4 E2B installs through Réserve · ${mo(tr.missingBytes)} (or pick Bergamot)")
+                else L("La traduction ${Languages.pair(tr.src, tr.tgt)} s’installe dans Réserve · ${mo(tr.missingBytes)}", "${Languages.pair(tr.src, tr.tgt)} translation installs through Réserve · ${mo(tr.missingBytes)}"),
                 style = T.Small, modifier = Modifier.weight(1f), maxLines = if (compact) 3 else 4,
             )
             Spacer(Modifier.width(12.dp))
-            PrimaryButton("Installer", { actions.install(tr.missing, "Pour traduire ${Languages.pair(tr.src, tr.tgt)} le texte des images") }, Modifier.width(124.dp), height = 44.dp)
+            PrimaryButton(L("Installer", "Install"), { actions.install(tr.missing, L("Pour traduire ${Languages.pair(tr.src, tr.tgt)} le texte des images", "To translate image text ${Languages.pair(tr.src, tr.tgt)}")) }, Modifier.width(124.dp), height = 44.dp)
         }
         TrStatus.NoReserve -> Text(
-            "Installez Réserve pour traduire : c’est elle qui télécharge les modèles. Glyphe reste sans accès à Internet.",
+            L("Installez Réserve pour traduire : c’est elle qui télécharge les modèles. Glyphe reste sans accès à Internet.", "Install Réserve to translate: it downloads the models. Glyphe itself stays offline."),
             style = T.Small,
         )
         TrStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Échec de la traduction · ${tr.error}", style = T.Small, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(L("Échec de la traduction", "Translation failed") + " · ${tr.error}", style = T.Small, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(12.dp))
-            SecondaryButton("Réessayer", actions.retry, Modifier.width(124.dp), height = 44.dp)
+            SecondaryButton(L("Réessayer", "Retry"), actions.retry, Modifier.width(124.dp), height = 44.dp)
         }
         TrStatus.Done -> Unit
     }
@@ -150,10 +152,10 @@ fun TranslateSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Traduction", style = T.Title)
+                    Text(L("Traduction", "Translation"), style = T.Title)
                     Text(meta(tr), style = T.Meta, maxLines = 1)
                 }
-                RoundIconButton(Ic.Close, "Fermer", onDismiss, bg = G.Surf2)
+                RoundIconButton(Ic.Close, L("Fermer", "Close"), onDismiss, bg = G.Surf2)
             }
             if (picking) {
                 LanguagePicker(tr, actions, Modifier.weight(1f)) { picking = false }
@@ -171,15 +173,15 @@ fun TranslateSheet(
                     // Gemma écrit : le texte arrive au fil de l'eau.
                     tr.status == TrStatus.Working && tr.text.isNotEmpty() -> Text(tr.text, style = T.Body.copy(color = G.Ink.copy(alpha = 0.7f)))
                     tr.status != TrStatus.Done -> TrNotice(tr, actions)
-                    tr.translated == 0 -> Text("Ce texte est déjà en ${Languages.name(tr.tgt).lowercase()}.", style = T.Small)
+                    tr.translated == 0 -> Text(L("Ce texte est déjà en ${Languages.name(tr.tgt).lowercase()}.", "This text is already in ${Languages.name(tr.tgt)}."), style = T.Small)
                     else -> SelectionContainer { Text(tr.text, style = T.Body.copy(color = G.Ink.copy(alpha = 0.94f))) }
                 }
             }
             val ready = tr.status == TrStatus.Done && tr.translated > 0
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Partager", { if (ready) onShare(tr.text) }, Modifier.weight(1f), height = 54.dp)
-                SecondaryButton("Sur l’image", onOnImage, Modifier.weight(1f), height = 54.dp)
-                PrimaryButton("Copier", { onCopy(tr.text) }, Modifier.weight(1f), height = 54.dp, enabled = ready)
+                SecondaryButton(L("Partager", "Share"), { if (ready) onShare(tr.text) }, Modifier.weight(1f), height = 54.dp)
+                SecondaryButton(L("Sur l’image", "On image"), onOnImage, Modifier.weight(1f), height = 54.dp)
+                PrimaryButton(L("Copier", "Copy"), { onCopy(tr.text) }, Modifier.weight(1f), height = 54.dp, enabled = ready)
             }
         }
     }
@@ -190,15 +192,15 @@ fun TranslateSheet(
 @Composable
 fun LanguagePicker(tr: Tr, actions: TrActions, modifier: Modifier = Modifier, onDone: () -> Unit) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionLabel("Depuis")
+        SectionLabel(L("Depuis", "From"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Deviner", null, tr.srcAuto) { actions.languages(null, tr.tgt); onDone() }
+            Pill(L("Deviner", "Detect"), null, tr.srcAuto) { actions.languages(null, tr.tgt); onDone() }
             for (c in Languages.READABLE) Pill(Languages.name(c), null, !tr.srcAuto && tr.src == c) {
                 actions.languages(c, if (c == tr.tgt) (if (c == "fr") "en" else "fr") else tr.tgt); onDone()
             }
         }
         Spacer(Modifier.height(4.dp))
-        SectionLabel("Vers")
+        SectionLabel(L("Vers", "To"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (c in Languages.ALL) {
                 if (c == tr.src) continue
@@ -207,7 +209,7 @@ fun LanguagePicker(tr: Tr, actions: TrActions, modifier: Modifier = Modifier, on
                 }
             }
         }
-        Text("La langue d’arrivée est retenue. « Deviner » reconnaît la langue de chaque bloc de texte.", style = T.Small)
+        Text(L("La langue d’arrivée est retenue. « Deviner » reconnaît la langue de chaque bloc de texte.", "The target language is remembered. “Detect” recognizes the language of each text block."), style = T.Small)
     }
 }
 
@@ -247,31 +249,31 @@ fun TranslateBar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             PairChip(tr, onLanguages)
             Text(
-                if (tr.status != TrStatus.Done) "" else if (tr.translated == 0) "rien à traduire" else plural(tr.translated, "bloc") + " · " + seconds(tr.ms),
+                if (tr.status != TrStatus.Done) "" else if (tr.translated == 0) L("rien à traduire", "nothing to translate") else plural(tr.translated, "bloc", "block") + " · " + seconds(tr.ms),
                 style = T.Meta, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
-            RoundIconButton(Ic.Close, "Quitter la traduction", onClose, bg = G.Surf2)
+            RoundIconButton(Ic.Close, L("Quitter la traduction", "Close translation"), onClose, bg = G.Surf2)
         }
         if (tr.status != TrStatus.Done) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) { TrNotice(tr, actions, compact = true) }
         } else Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val has = tr.translated > 0
-            ActionTile(Ic.Eye, if (showTranslation) "Original" else "Traduction", onToggle, enabled = has)
-            ActionTile(Ic.Text, "Texte traduit", onText, enabled = has)
-            ActionTile(Ic.Copy, "Copier", onCopy, primary = true, enabled = has)
+            ActionTile(Ic.Eye, if (showTranslation) L("Original", "Original") else L("Traduction", "Translation"), onToggle, enabled = has)
+            ActionTile(Ic.Text, L("Texte traduit", "Translated text"), onText, enabled = has)
+            ActionTile(Ic.Copy, L("Copier", "Copy"), onCopy, primary = true, enabled = has)
         }
     }
 }
 
 private fun meta(tr: Tr) = when (tr.status) {
-    TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, "hors ligne").joinToString(" · ")
-    TrStatus.Working -> if (tr.engine == "Gemma" && tr.text.isNotEmpty()) "Gemma écrit… · hors ligne" else "${tr.engine} · hors ligne"
-    else -> "${tr.engine} · hors ligne"
+    TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, L("hors ligne", "offline")).joinToString(" · ")
+    TrStatus.Working -> if (tr.engine == "Gemma" && tr.text.isNotEmpty()) L("Gemma écrit… · hors ligne", "Gemma is writing… · offline") else "${tr.engine} · " + L("hors ligne", "offline")
+    else -> "${tr.engine} · " + L("hors ligne", "offline")
 }
 
-fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f Go".format(Locale.FRANCE, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} Mo"
-private fun seconds(ms: Long) = if (ms < 1000) "$ms ms" else "%.1f s".format(Locale.FRANCE, ms / 1000.0)
+fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f ${L("Go", "GB")}".format(com.didyme.glyphe.Lang.locale, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} ${L("Mo", "MB")}"
+private fun seconds(ms: Long) = if (ms < 1000) "$ms ms" else "%.1f s".format(com.didyme.glyphe.Lang.locale, ms / 1000.0)
 
 /** Le choix des langues du mode « Traduire », dans sa propre feuille. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -290,8 +292,8 @@ fun LanguageSheet(tr: Tr, actions: TrActions, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Langues", style = T.Title, modifier = Modifier.weight(1f))
-                RoundIconButton(Ic.Close, "Fermer", onDismiss, bg = G.Surf2)
+                Text(L("Langues", "Languages"), style = T.Title, modifier = Modifier.weight(1f))
+                RoundIconButton(Ic.Close, L("Fermer", "Close"), onDismiss, bg = G.Surf2)
             }
             LanguagePicker(tr, actions, onDone = onDismiss)
         }

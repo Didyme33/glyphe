@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les seuls textes que le système affiche lui-même (partage, permissions).
+     L'interface, elle, est traduite dans le code : voir Lang.kt. -->
+<resources>
+    <string name="share_label">Read the text</string>
+    <string name="reserve_permission_label">Borrow models from Réserve</string>
+</resources>

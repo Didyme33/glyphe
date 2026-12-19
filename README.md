@@ -26,7 +26,8 @@ Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnab
 | 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 📄 **Texte extrait** | Le texte complet dans une feuille, à copier ou partager. |
 | 🕘 **Récents** | Les dernières images lues, rouvertes en un geste. |
-| ⚙️ **Moteur** | Choix du moteur de lecture, mesures chronométrées et rapport détaillé à copier ; *Comparer ×5* pour départager les moteurs sur une vraie image. |
+| ⚙️ **Réglages** | Langue de l'interface, choix du moteur de lecture, mesures chronométrées et rapport détaillé à copier ; *Comparer ×5* pour départager les moteurs sur une vraie image. |
+| 🇫🇷🇬🇧 **Français ou anglais** | L'interface est en français sur un téléphone en français, en anglais sinon ; l'un ou l'autre peut être imposé dans les réglages. La langue d'arrivée de la traduction suit l'interface tant qu'on n'en a pas choisi une. |
 
 Interface sombre, un seul accent : le jaune surligneur.
 

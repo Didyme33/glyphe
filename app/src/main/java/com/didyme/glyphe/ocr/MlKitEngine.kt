@@ -20,7 +20,7 @@ import android.os.SystemClock
 class MlKitEngine : OcrEngine {
     override val id = "mlkit"
     override val name = "ML Kit v2"
-    override val description = "Modèle latin de Google, embarqué dans l’application"
+    override val description get() = com.didyme.glyphe.L("Modèle latin de Google, embarqué dans l’application", "Google’s Latin model, bundled with the app")
 
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
@@ -33,8 +33,8 @@ class MlKitEngine : OcrEngine {
         return OcrRun(
             layout = layout,
             engineId = id,
-            backend = "choisi par ML Kit (non exposé)",
-            stages = listOf("Reconnaissance" to (t1 - t0), "Mise en page" to (t2 - t1)),
+            backend = com.didyme.glyphe.L("choisi par ML Kit (non exposé)", "chosen by ML Kit (not exposed)"),
+            stages = listOf(com.didyme.glyphe.L("Reconnaissance", "Recognition") to (t1 - t0), com.didyme.glyphe.L("Mise en page", "Layout") to (t2 - t1)),
         )
     }
 

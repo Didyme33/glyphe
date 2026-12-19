@@ -115,6 +115,9 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     private val store = RecentsStore(app)
     private val settings = Settings(app)
 
+    // Avant tout le reste : les premiers messages sont déjà dans la bonne langue.
+    init { Lang.set(Lang.parse(settings.uiLang)) }
+
     /** Tous les moteurs installés. Le premier est celui par défaut. */
     val engines: List<OcrEngine> = listOf(
         MlKitEngine(),
@@ -142,14 +145,14 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ImageLoader.load(ctx, uri)
         val decode = SystemClock.elapsedRealtime() - t0
         // Enregistrée avant la lecture ; si l'app est fermée entre-temps, elle reste « à relire ».
-        val recent = store.save(bmp, "Image", Recent.UNREAD)
-        Doc(recent.id, bmp, "Lecture…", decode)
+        val recent = store.save(bmp, L("Image", "Image"), Recent.UNREAD)
+        Doc(recent.id, bmp, L("Lecture…", "Reading…"), decode)
     }
 
     fun openRecent(id: String) = load {
         val t0 = SystemClock.elapsedRealtime()
-        val bmp = BitmapFactory.decodeFile(store.image(id).path) ?: error("Image introuvable")
-        Doc(id, bmp, "Lecture…", SystemClock.elapsedRealtime() - t0)
+        val bmp = BitmapFactory.decodeFile(store.image(id).path) ?: error(L("Image introuvable", "Image not found"))
+        Doc(id, bmp, L("Lecture…", "Reading…"), SystemClock.elapsedRealtime() - t0)
     }
 
     private fun load(decode: suspend (Application) -> Doc) {
@@ -160,7 +163,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             val doc = try {
                 withContext(Dispatchers.IO) { decode(getApplication()) }
             } catch (e: Exception) {
-                _state.update { it.copy(screen = Screen.Home, message = "Impossible d’ouvrir cette image") }
+                _state.update { it.copy(screen = Screen.Home, message = L("Impossible d’ouvrir cette image", "Can’t open this image")) }
                 return@launch
             }
             _state.update { it.copy(doc = doc) }
@@ -175,7 +178,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { store.update(doc.recentId, title, run.layout.words.size) }
             doc.copy(run = run, title = title, error = null)
         } catch (e: Exception) {
-            doc.copy(title = "Échec de la lecture", error = e.message ?: e.javaClass.simpleName)
+            doc.copy(title = L("Échec de la lecture", "Reading failed"), error = e.message ?: e.javaClass.simpleName)
         }
         _state.update { s -> if (s.doc?.recentId == doc.recentId) s.copy(doc = next, recents = store.list()) else s }
     }
@@ -183,7 +186,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     /** Le début de la première ligne : c'est ce qu'on reconnaît d'un coup d'œil dans les récents. */
     private fun titleOf(run: OcrRun): String {
         val l = run.layout
-        if (l.isEmpty) return "Sans texte"
+        if (l.isEmpty) return L("Sans texte", "No text")
         val first = l.lines.first()
         val t = (first.firstWord..first.lastWord).joinToString(" ") { l.words[it].text }
         return if (t.length <= 28) t else t.take(27).trimEnd() + "…"
@@ -276,6 +279,12 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Engine -> it.copy(screen = if (it.engineFrom == Screen.Reader && it.doc != null) Screen.Reader else Screen.Home)
             else -> it.copy(screen = Screen.Home)
         }
+    }
+
+    /** Change la langue de l'interface, tout de suite et pour les prochains lancements. */
+    fun setUiLang(c: Lang.Choice) {
+        settings.uiLang = c.code
+        Lang.set(c)
     }
 
     fun say(msg: String) = _state.update { it.copy(message = msg) }

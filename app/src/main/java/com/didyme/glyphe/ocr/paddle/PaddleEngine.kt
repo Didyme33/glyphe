@@ -1,29 +1,54 @@
 package com.didyme.glyphe.ocr.paddle
 
+import com.didyme.glyphe.L
 import android.content.Context
+import com.didyme.glyphe.L
 import android.graphics.Bitmap
+import com.didyme.glyphe.L
 import android.os.Process
+import com.didyme.glyphe.L
 import android.os.SystemClock
+import com.didyme.glyphe.L
 import com.didyme.glyphe.ocr.OcrEngine
+import com.didyme.glyphe.L
 import com.didyme.glyphe.ocr.OcrRun
+import com.didyme.glyphe.L
 import com.didyme.glyphe.text.Blocks
+import com.didyme.glyphe.L
 import com.didyme.glyphe.text.Quad
+import com.didyme.glyphe.L
 import com.didyme.glyphe.text.TextLayoutBuilder
+import com.didyme.glyphe.L
 import kotlinx.coroutines.Dispatchers
+import com.didyme.glyphe.L
 import kotlinx.coroutines.sync.Mutex
+import com.didyme.glyphe.L
 import kotlinx.coroutines.sync.withLock
+import com.didyme.glyphe.L
 import kotlinx.coroutines.withContext
+import com.didyme.glyphe.L
 import org.tensorflow.lite.DataType
+import com.didyme.glyphe.L
 import org.tensorflow.lite.Interpreter
+import com.didyme.glyphe.L
 import java.io.FileInputStream
+import com.didyme.glyphe.L
 import java.nio.ByteBuffer
+import com.didyme.glyphe.L
 import java.nio.ByteOrder
+import com.didyme.glyphe.L
 import java.nio.MappedByteBuffer
+import com.didyme.glyphe.L
 import java.nio.channels.FileChannel
+import com.didyme.glyphe.L
 import kotlin.math.ceil
+import com.didyme.glyphe.L
 import kotlin.math.hypot
+import com.didyme.glyphe.L
 import kotlin.math.max
+import com.didyme.glyphe.L
 import kotlin.math.min
+import com.didyme.glyphe.L
 import kotlin.math.roundToInt
 
 /**
@@ -44,7 +69,7 @@ class PaddleEngine(private val context: Context) : OcrEngine {
     // Identifiant inchangé depuis la 0.2 : le moteur choisi dans les réglages reste valide.
     override val id = "paddle-cpu"
     override val name = "PaddleOCR"
-    override val description = "PP-OCRv5 latin, 32 langues · CPU, 4 cœurs"
+    override val description get() = L("PP-OCRv5 latin, 32 langues · CPU, 4 cœurs", "PP-OCRv5 Latin, 32 languages · CPU, 4 cores")
 
     private val mutex = Mutex()
     private var session: Session? = null
@@ -62,7 +87,7 @@ class PaddleEngine(private val context: Context) : OcrEngine {
             val stages = ArrayList<Pair<String, Long>>()
             val s = session ?: open().also {
                 session = it
-                stages += "Chargement du modèle" to it.loadMs
+                stages += L("Chargement du modèle", "Model loading") to it.loadMs
             }
             val t0 = SystemClock.elapsedRealtime()
             val w = bitmap.width
@@ -112,11 +137,11 @@ class PaddleEngine(private val context: Context) : OcrEngine {
             val layout = b.build()
             val t5 = SystemClock.elapsedRealtime()
 
-            stages += "Prétraitement" to (t1 - t0)
-            stages += "Détection" to (t2 - t1)
-            stages += "Découpe des lignes" to (t3 - t2)
-            stages += "Reconnaissance ($pieces segments)" to (t4 - t3)
-            stages += "Mise en page" to (t5 - t4)
+            stages += L("Prétraitement", "Preprocessing") to (t1 - t0)
+            stages += L("Détection", "Detection") to (t2 - t1)
+            stages += L("Découpe des lignes", "Line cropping") to (t3 - t2)
+            stages += L("Reconnaissance ($pieces segments)", "Recognition ($pieces segments)") to (t4 - t3)
+            stages += L("Mise en page", "Layout") to (t5 - t4)
             OcrRun(layout, id, s.backend, stages, s.notes)
         }
     }
@@ -314,8 +339,8 @@ internal object TfliteLog {
 
     data class Delegation(val parts: List<Triple<Int, Int, String>>) {
         fun describe(): String =
-            if (parts.isEmpty()) "aucun nœud délégué (tout sur CPU)"
-            else parts.joinToString(" · ") { (n, of, _) -> "$n/$of nœuds" }
+            if (parts.isEmpty()) L("aucun nœud délégué (tout sur CPU)", "no delegated node (all on CPU)")
+            else parts.joinToString(" · ") { (n, of, _) -> L("$n/$of nœuds", "$n/$of nodes") }
     }
 
     /** Les lignes du journal utiles au diagnostic : tout ce que dit LiteRT. */

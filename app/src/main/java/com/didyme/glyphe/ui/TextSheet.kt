@@ -1,5 +1,7 @@
 package com.didyme.glyphe.ui
 
+import com.didyme.glyphe.L
+import com.didyme.glyphe.plural
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,9 +46,9 @@ fun TextSheet(
     onDismiss: () -> Unit,
 ) {
     val text = remember(layout, joinLines) { layout.text(joinLines) }
-    val language = remember(layout) {
+    val language = remember(layout, com.didyme.glyphe.Lang.current) {
         layout.blockLanguages.filterNotNull().groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-            ?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.FRENCH) }
+            ?.let { Locale.forLanguageTag(it).getDisplayLanguage(com.didyme.glyphe.Lang.locale) }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -62,20 +64,20 @@ fun TextSheet(
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Texte extrait", style = T.Title)
+                    Text(L("Texte extrait", "Extracted text"), style = T.Title)
                     Text(
-                        listOfNotNull(plural(layout.words.size, "mot"), plural(layout.blockCount, "bloc"), language).joinToString(" · "),
+                        listOfNotNull(plural(layout.words.size, "mot", "word"), plural(layout.blockCount, "bloc", "block"), language).joinToString(" · "),
                         style = T.Meta,
                     )
                 }
-                RoundIconButton(Ic.Close, "Fermer", onDismiss, bg = G.Surf2)
+                RoundIconButton(Ic.Close, L("Fermer", "Close"), onDismiss, bg = G.Surf2)
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(G.Surf2)
                     .tap(role = Role.Switch) { onJoinLines(!joinLines) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Fusionner les lignes coupées", style = T.Label, modifier = Modifier.weight(1f))
+                Text(L("Fusionner les lignes coupées", "Join broken lines"), style = T.Label, modifier = Modifier.weight(1f))
                 Switch(
                     checked = joinLines, onCheckedChange = onJoinLines,
                     colors = SwitchDefaults.colors(
@@ -88,8 +90,8 @@ fun TextSheet(
                 Text(text, style = T.Body.copy(color = G.Ink.copy(alpha = 0.94f)), modifier = Modifier.verticalScroll(rememberScrollState()))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Partager", onShare, Modifier.weight(1f), height = 54.dp)
-                PrimaryButton("Copier", onCopy, Modifier.weight(1f), height = 54.dp)
+                SecondaryButton(L("Partager", "Share"), onShare, Modifier.weight(1f), height = 54.dp)
+                PrimaryButton(L("Copier", "Copy"), onCopy, Modifier.weight(1f), height = 54.dp)
             }
         }
     }

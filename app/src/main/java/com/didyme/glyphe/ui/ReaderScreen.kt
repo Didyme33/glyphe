@@ -1,5 +1,7 @@
 package com.didyme.glyphe.ui
 
+import com.didyme.glyphe.L
+import com.didyme.glyphe.plural
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -113,11 +115,11 @@ fun ReaderScreen(
 
     val wordCount = layout?.words?.size ?: 0
     val subtitle = when {
-        doc == null -> "Ouverture…"
-        doc.error != null -> "Échec · ${doc.error}"
-        layout == null -> "Lecture · $engineName"
-        wordCount == 0 -> "Aucun texte · $engineName"
-        else -> "${plural(wordCount, "mot")} · $engineName"
+        doc == null -> L("Ouverture…", "Opening…")
+        doc.error != null -> L("Échec", "Failed") + " · ${doc.error}"
+        layout == null -> L("Lecture", "Reading") + " · $engineName"
+        wordCount == 0 -> L("Aucun texte", "No text") + " · $engineName"
+        else -> "${plural(wordCount, "mot", "word")} · $engineName"
     }
 
     Box(Modifier.fillMaxSize().background(G.Bg)) {
@@ -126,13 +128,13 @@ fun ReaderScreen(
                 Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIconButton(Ic.Back, "Retour", onBack)
+                RoundIconButton(Ic.Back, L("Retour", "Back"), onBack)
                 Spacer(Modifier.size(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(doc?.title ?: "…", style = T.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(subtitle, style = T.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                RoundIconButton(Ic.Gauge, "Moteur", onEngine)
+                RoundIconButton(Ic.Gauge, L("Réglages", "Settings"), onEngine)
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -156,23 +158,23 @@ fun ReaderScreen(
                         val sel = selection
                         if (sel != null && layout != null) {
                             val items = buildList {
-                                add(MenuItem("Copier") { copy(sel) })
+                                add(MenuItem(L("Copier", "Copy")) { copy(sel) })
                                 // La traduction se pose tout de suite sur la photo ; la feuille (texte, choix
                                 // Gemma / Bergamot) s'ouvre depuis la barre du bas.
-                                add(MenuItem("Traduire") { tr.translateImage(sel); selection = null; menu = false })
-                                if (sel != layout.all) add(MenuItem("Tout sélectionner", Ic.SelectAll) { selection = layout.all; menu = true })
-                                add(MenuItem("Partager", Ic.Share) { actions.share(layout.text(sel, joinLines)); menu = false })
-                                if (sel.count <= 12) add(MenuItem("Rechercher", Ic.Search) { actions.search(layout.text(sel, true)); menu = false })
+                                add(MenuItem(L("Traduire", "Translate")) { tr.translateImage(sel); selection = null; menu = false })
+                                if (sel != layout.all) add(MenuItem(L("Tout sélectionner", "Select all"), Ic.SelectAll) { selection = layout.all; menu = true })
+                                add(MenuItem(L("Partager", "Share"), Ic.Share) { actions.share(layout.text(sel, joinLines)); menu = false })
+                                if (sel.count <= 12) add(MenuItem(L("Rechercher", "Search"), Ic.Search) { actions.search(layout.text(sel, true)); menu = false })
                             }
                             FloatingMenu(items)
                         }
                     }
                     val hint = when {
-                        doc.error != null -> "La lecture a échoué. Essayez un autre moteur."
+                        doc.error != null -> L("La lecture a échoué. Essayez un autre moteur.", "Reading failed. Try another engine.")
                         layout == null -> null
-                        wordCount == 0 -> "Aucun texte trouvé dans cette image"
+                        wordCount == 0 -> L("Aucun texte trouvé dans cette image", "No text found in this image")
                         imageTr != null -> null
-                        !everSelected -> "Appui long sur un mot pour sélectionner"
+                        !everSelected -> L("Appui long sur un mot pour sélectionner", "Long-press a word to select")
                         else -> null
                     }
                     androidx.compose.animation.AnimatedVisibility(
@@ -202,7 +204,7 @@ fun ReaderScreen(
                     tr = imageTr, showTranslation = tr.showTranslation, actions = tr.imageActions,
                     onLanguages = { trLangs = true }, onToggle = tr.toggleOriginal,
                     onText = { (imageTr.sel ?: layout?.all)?.let(tr.translateSelection) },
-                    onCopy = { actions.copy(imageTr.text); actions.say("Traduction copiée") },
+                    onCopy = { actions.copy(imageTr.text); actions.say(L("Traduction copiée", "Translation copied")) },
                     onClose = tr.closeImage,
                 )
               } else {
@@ -213,12 +215,12 @@ fun ReaderScreen(
                             Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val has = wordCount > 0
-                            ActionTile(Ic.SelectAll, "Tout sélectionner", {
+                            ActionTile(Ic.SelectAll, L("Tout sélectionner", "Select all"), {
                                 selection = layout?.all; menu = true; everSelected = true
                             }, enabled = has)
-                            ActionTile(Ic.Text, "Texte brut", { sheet = true }, enabled = has)
-                            ActionTile(Ic.Translate, "Traduire", { selection = null; menu = false; tr.translateImage(null) }, enabled = has)
-                            ActionTile(Ic.Copy, "Copier tout", { layout?.all?.let { copy(it) } }, primary = true, enabled = has)
+                            ActionTile(Ic.Text, L("Texte brut", "Plain text"), { sheet = true }, enabled = has)
+                            ActionTile(Ic.Translate, L("Traduire", "Translate"), { selection = null; menu = false; tr.translateImage(null) }, enabled = has)
+                            ActionTile(Ic.Copy, L("Copier tout", "Copy all"), { layout?.all?.let { copy(it) } }, primary = true, enabled = has)
                         }
                         is Bottom.Dragging -> Column(
                             Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center,
@@ -227,12 +229,12 @@ fun ReaderScreen(
                                 Text("${(bottom as? Bottom.Dragging)?.count ?: b.count}", style = T.Num.copy(fontFamily = Mono, fontSize = 28.sp, color = G.Accent))
                                 Spacer(Modifier.size(10.dp))
                                 Text(
-                                    if (((bottom as? Bottom.Dragging)?.count ?: b.count) == 1) "mot sélectionné" else "mots sélectionnés",
+                                    if (((bottom as? Bottom.Dragging)?.count ?: b.count) == 1) L("mot sélectionné", "word selected") else L("mots sélectionnés", "words selected"),
                                     style = T.Strong.copy(fontSize = 17.sp), modifier = Modifier.padding(bottom = 3.dp),
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text("Relâchez : le menu Copier apparaît au-dessus de la sélection.", style = T.Small)
+                            Text(L("Relâchez : le menu Copier apparaît au-dessus de la sélection.", "Let go: the Copy menu appears above the selection."), style = T.Small)
                         }
                         is Bottom.Copied -> Row(
                             Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
@@ -242,10 +244,10 @@ fun ReaderScreen(
                             }
                             Spacer(Modifier.size(16.dp))
                             Column {
-                                Text("Texte copié", style = T.Strong)
+                                Text(L("Texte copié", "Text copied"), style = T.Strong)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    plural(b.words, "mot") + if (b.joined) ", lignes coupées fusionnées." else ", retours à la ligne conservés.",
+                                    plural(b.words, "mot", "word") + if (b.joined) L(", lignes coupées fusionnées.", ", broken lines joined.") else L(", retours à la ligne conservés.", ", line breaks kept."),
                                     style = T.Small,
                                 )
                             }
@@ -270,7 +272,7 @@ fun ReaderScreen(
         tr.sheet?.let { t ->
             TranslateSheet(
                 tr = t, actions = tr.sheetActions,
-                onCopy = { actions.copy(it); actions.say("Traduction copiée") },
+                onCopy = { actions.copy(it); actions.say(L("Traduction copiée", "Translation copied")) },
                 onShare = actions.share,
                 // Ouverte depuis la traduction sur l'image : celle-ci est déjà en dessous.
                 onOnImage = {
@@ -284,4 +286,3 @@ fun ReaderScreen(
     }
 }
 
-fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"

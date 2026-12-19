@@ -87,11 +87,11 @@ class MainActivity : ComponentActivity() {
                 val reserve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.retryMissing() }
                 fun trActions(sheet: Boolean) = TrActions(
                     install = { ids, purpose ->
-                        try { reserve.launch(Reserve.requestIntent(ids, purpose)) } catch (e: ActivityNotFoundException) { vm.say("Réserve est introuvable") }
+                        try { reserve.launch(Reserve.requestIntent(ids, purpose)) } catch (e: ActivityNotFoundException) { vm.say(L("Réserve est introuvable", "Réserve is not installed")) }
                     },
                     retry = { vm.retryTr(sheet) },
                     languages = { src, tgt -> vm.setLanguages(sheet, src, tgt) },
-                    pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) "prêt" else mo(vm.translator.sizeOf(it)) } },
+                    pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) L("prêt", "ready") else mo(vm.translator.sizeOf(it)) } },
                     setGemma = { vm.setGemma(it) },
                 )
                 val sheetActions = remember { trActions(true) }
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
                             thumbnail = store::thumbnail,
                             onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             onCamera = {
-                                try { camera.launch(shot) } catch (e: ActivityNotFoundException) { vm.say("Aucune application photo") }
+                                try { camera.launch(shot) } catch (e: ActivityNotFoundException) { vm.say(L("Aucune application photo", "No camera app")) }
                             },
                             onPaste = ::paste,
                             onRecent = vm::openRecent,
@@ -135,8 +135,10 @@ class MainActivity : ComponentActivity() {
                             benching = s.benching,
                             internetDeclared = internetDeclared,
                             onSelect = vm::selectEngine,
+                            uiLang = com.didyme.glyphe.Lang.choice,
+                            onUiLang = vm::setUiLang,
                             onBench = { vm.benchmark() },
-                            onCopyReport = { copy(vm.report()); vm.say("Rapport copié") },
+                            onCopyReport = { copy(vm.report()); vm.say(L("Rapport copié", "Report copied")) },
                             onBack = vm::back,
                         )
                     }
@@ -174,7 +176,7 @@ class MainActivity : ComponentActivity() {
         val clip = cm.primaryClip
         val uri = clip?.takeIf { c -> (0 until c.description.mimeTypeCount).any { c.description.getMimeType(it).startsWith("image/") } }
             ?.let { c -> (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri } }
-        if (uri != null) vm.open(uri) else vm.say("Le presse-papiers ne contient pas d’image")
+        if (uri != null) vm.open(uri) else vm.say(L("Le presse-papiers ne contient pas d’image", "The clipboard holds no image"))
     }
 
     private fun copy(text: String) {
@@ -194,7 +196,7 @@ class MainActivity : ComponentActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))))
             } catch (e: ActivityNotFoundException) {
-                vm.say("Aucune application pour rechercher")
+                vm.say(L("Aucune application pour rechercher", "No app to search with"))
             }
         }
     }

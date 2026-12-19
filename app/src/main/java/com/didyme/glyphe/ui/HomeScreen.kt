@@ -1,5 +1,7 @@
 package com.didyme.glyphe.ui
 
+import com.didyme.glyphe.L
+import com.didyme.glyphe.plural
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -91,7 +93,7 @@ fun HomeScreen(
             }
         }
         Text(
-            "Le texte de vos images, lu sur le téléphone.\nRien ne part sur Internet.",
+            L("Le texte de vos images, lu sur le téléphone.\nRien ne part sur Internet.", "The text in your images, read on the phone.\nNothing goes to the Internet."),
             style = T.Lead, modifier = Modifier.offset(y = (-8).dp),
         )
 
@@ -100,15 +102,15 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Illustration(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(18.dp)))
-            PrimaryButton("Ouvrir une image", onPick, Modifier.fillMaxWidth(), icon = Ic.Image)
+            PrimaryButton(L("Ouvrir une image", "Open an image"), onPick, Modifier.fillMaxWidth(), icon = Ic.Image)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Photo", onCamera, Modifier.weight(1f), icon = Ic.Camera)
-                SecondaryButton("Coller", onPaste, Modifier.weight(1f), icon = Ic.Paste)
+                SecondaryButton(L("Photo", "Camera"), onCamera, Modifier.weight(1f), icon = Ic.Camera)
+                SecondaryButton(L("Coller", "Paste"), onPaste, Modifier.weight(1f), icon = Ic.Paste)
             }
         }
 
         if (recents.isNotEmpty()) {
-            SectionLabel("Récents")
+            SectionLabel(L("Récents", "Recent"))
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 recents.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,7 +130,7 @@ fun HomeScreen(
         ) {
             Icon(Ic.Share, null, tint = G.Accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.size(12.dp))
-            Text("Partagez une image vers Glyphe depuis Photos ou une capture d’écran.", style = T.Small)
+            Text(L("Partagez une image vers Glyphe depuis Photos ou une capture d’écran.", "Share an image to Glyphe from Photos or a screenshot."), style = T.Small)
         }
     }
 
@@ -136,10 +138,10 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = G.Surf2,
-            title = { Text("Retirer « ${r.title} » ?", style = T.Strong) },
-            text = { Text("L’image est supprimée de Glyphe. L’original, lui, ne bouge pas.", style = T.Small) },
-            confirmButton = { TextButton({ onDeleteRecent(r.id); confirmDelete = null }) { Text("Retirer", style = T.Label.copy(color = G.Accent)) } },
-            dismissButton = { TextButton({ confirmDelete = null }) { Text("Annuler", style = T.Label) } },
+            title = { Text(L("Retirer « ${r.title} » ?", "Remove “${r.title}”?"), style = T.Strong) },
+            text = { Text(L("L’image est supprimée de Glyphe. L’original, lui, ne bouge pas.", "The image is removed from Glyphe. The original stays where it is."), style = T.Small) },
+            confirmButton = { TextButton({ onDeleteRecent(r.id); confirmDelete = null }) { Text(L("Retirer", "Remove"), style = T.Label.copy(color = G.Accent)) } },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text(L("Annuler", "Cancel"), style = T.Label) } },
         )
     }
 }
@@ -158,7 +160,7 @@ private fun RecentTile(r: Recent, thumbnail: (String, Int) -> Bitmap?, onClick: 
         }
         Column {
             Text(r.title, style = T.Label.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (r.unread) "à relire" else plural(r.words, "mot"), style = T.Meta.copy(fontSize = 11.5.sp))
+            Text(if (r.unread) L("à relire", "unread") else plural(r.words, "mot", "word"), style = T.Meta.copy(fontSize = 11.5.sp))
         }
     }
 }

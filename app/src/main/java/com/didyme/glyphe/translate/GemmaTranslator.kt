@@ -94,7 +94,7 @@ class GemmaTranslator(context: Context) {
         val m = spec ?: error("Gemma absent du catalogue")
         // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
         if (!hooked) { System.loadLibrary("LiteRt"); ReserveFs.hook("libLiteRt.so"); System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
-        if (!lent) { Reserve.lend(ctx, MODEL, "Traduire le texte sélectionné"); lent = true }
+        if (!lent) { Reserve.lend(ctx, MODEL, com.didyme.glyphe.L("Traduire le texte sélectionné", "Translate the selected text")); lent = true }
         val t0 = System.nanoTime()
         val cache = File(ctx.noBackupFilesDir, "litertlm-cache").apply { mkdirs() }
         val e = Engine(EngineConfig(
@@ -128,7 +128,7 @@ class GemmaTranslator(context: Context) {
         """.trimIndent()
 
         fun prompt(text: String, src: String, tgt: String) =
-            "Traduis ce texte en ${Languages.name(tgt).lowercase()} (il est sans doute en ${Languages.name(src).lowercase()}). " +
+            "Traduis ce texte en ${Languages.nameFr(tgt).lowercase()} (il est sans doute en ${Languages.nameFr(src).lowercase()}). " +
                 "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la.\n\nTexte :\n$text"
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */
