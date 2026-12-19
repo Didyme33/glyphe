@@ -92,7 +92,6 @@ fun ReaderScreen(
     var copied by remember(key) { mutableStateOf<Bottom.Copied?>(null) }
     var sheet by remember(key) { mutableStateOf(false) }
     var everSelected by remember(key) { mutableStateOf(false) }
-    var trText by remember(key) { mutableStateOf(false) }
     var trLangs by remember(key) { mutableStateOf(false) }
     val imageTr = tr.image
 
@@ -158,7 +157,9 @@ fun ReaderScreen(
                         if (sel != null && layout != null) {
                             val items = buildList {
                                 add(MenuItem("Copier") { copy(sel) })
-                                add(MenuItem("Traduire") { tr.translateSelection(sel); menu = false })
+                                // La traduction se pose tout de suite sur la photo ; la feuille (texte, choix
+                                // Gemma / Bergamot) s'ouvre depuis la barre du bas.
+                                add(MenuItem("Traduire") { tr.translateImage(sel); selection = null; menu = false })
                                 if (sel != layout.all) add(MenuItem("Tout sélectionner", Ic.SelectAll) { selection = layout.all; menu = true })
                                 add(MenuItem("Partager", Ic.Share) { actions.share(layout.text(sel, joinLines)); menu = false })
                                 if (sel.count <= 12) add(MenuItem("Rechercher", Ic.Search) { actions.search(layout.text(sel, true)); menu = false })
@@ -199,7 +200,8 @@ fun ReaderScreen(
               if (imageTr != null) {
                 TranslateBar(
                     tr = imageTr, showTranslation = tr.showTranslation, actions = tr.imageActions,
-                    onLanguages = { trLangs = true }, onToggle = tr.toggleOriginal, onText = { trText = true },
+                    onLanguages = { trLangs = true }, onToggle = tr.toggleOriginal,
+                    onText = { (imageTr.sel ?: layout?.all)?.let(tr.translateSelection) },
                     onCopy = { actions.copy(imageTr.text); actions.say("Traduction copiée") },
                     onClose = tr.closeImage,
                 )
@@ -270,17 +272,12 @@ fun ReaderScreen(
                 tr = t, actions = tr.sheetActions,
                 onCopy = { actions.copy(it); actions.say("Traduction copiée") },
                 onShare = actions.share,
-                onOnImage = { tr.translateImage(t.sel); selection = null; menu = false },
+                // Ouverte depuis la traduction sur l'image : celle-ci est déjà en dessous.
+                onOnImage = {
+                    if (imageTr != null && imageTr.sel == t.sel) tr.closeSheet()
+                    else { tr.translateImage(t.sel); selection = null; menu = false }
+                },
                 onDismiss = tr.closeSheet,
-            )
-        }
-        if (trText && imageTr != null) {
-            TranslateSheet(
-                tr = imageTr, actions = tr.imageActions,
-                onCopy = { actions.copy(it); actions.say("Traduction copiée") },
-                onShare = actions.share,
-                onOnImage = { trText = false },
-                onDismiss = { trText = false },
             )
         }
         if (trLangs && imageTr != null) LanguageSheet(imageTr, tr.imageActions) { trLangs = false }

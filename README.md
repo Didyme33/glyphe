@@ -22,7 +22,7 @@ Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnab
 | 📷 **Ouvrir** | Une photo de la galerie, une prise de vue, ou une image partagée depuis n'importe quelle app (« Lire le texte »). |
 | ✋ **Sélectionner sur l'image** | Appui long sur un mot, poignées à faire glisser ; la sélection suit l'ordre de lecture, ligne par ligne, colonne par colonne. |
 | 📋 **Copier** | La sélection, ou *Copier tout* ; les lignes coupées et les césures sont recollées (réglable). |
-| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction dans une feuille, à copier ou partager. |
+| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager, et le choix entre Bergamot et Gemma. |
 | 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 📄 **Texte extrait** | Le texte complet dans une feuille, à copier ou partager. |
 | 🕘 **Récents** | Les dernières images lues, rouvertes en un geste. |
