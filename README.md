@@ -114,7 +114,7 @@ Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et rest
 ./gradlew testDebugUnitTest
 ```
 
-> L'APK release est signé avec la clé de debug (usage personnel) — la même que Réserve : c'est ce qui autorise le prêt des modèles (permission `signature`).
+> L'APK release est signé avec la clé de publication de Didyme33 (hors du dépôt ; `didyme.signing=<chemin de signing.properties>` dans `~/.gradle/gradle.properties`, sans quoi la release ne se construit pas) — la même que Réserve : c'est ce qui autorise le prêt des modèles (permission `signature`).
 
 ---
 

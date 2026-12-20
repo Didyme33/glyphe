@@ -1,10 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Clé de publication, hors du dépôt : ~/.gradle/gradle.properties donne le chemin de son
+// fichier de réglages (didyme.signing=…). Sans elle, la release ne se construit pas : mieux
+// qu'un APK signé d'une autre clé, qu'Android refuserait d'installer par-dessus.
+val releaseSigning = providers.gradleProperty("didyme.signing").orNull
+    ?.let { path -> Properties().apply { file(path).inputStream().use { load(it) } } }
+
 android {
+    signingConfigs {
+        create("release") {
+            releaseSigning?.let { p ->
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     namespace = "com.didyme.glyphe"
     compileSdk = 35
     ndkVersion = "29.0.14206865"
@@ -13,8 +32,8 @@ android {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.7.0"
+        versionCode = 13
+        versionName = "0.7.1"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
@@ -29,8 +48,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Provisoire : signé avec la clé de debug, faute de clé de publication.
-            signingConfig = signingConfigs.getByName("debug")
+            // Clé commune à Réserve, Verbatim, Glyphe et Touche : la permission « signature »
+            // de Réserve ne s'accorde qu'aux applis signées comme elle.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
