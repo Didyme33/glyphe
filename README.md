@@ -1,17 +1,96 @@
 # Glyphe
 
-**Lire le texte d'une image, le sélectionner du doigt et le traduire — hors ligne, sur Android.**
-
-Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Il le **traduit** aussi, dans une feuille ou **posé sur l'image à la place de l'original**, comme Google Lens. Tout se passe sur le téléphone, et l'application **n'a même pas la permission Internet**.
-
-> Application personnelle, non publiée sur un store.
-
 <p align="center">
   <img src="docs/captures/accueil.png" width="200" alt="L'accueil : ouvrir une image, prendre une photo ou coller">
   <img src="docs/captures/selection.png" width="200" alt="Un paragraphe sélectionné du doigt sur la photo d'une page">
   <img src="docs/captures/traduction.png" width="200" alt="La sélection traduite en anglais par Bergamot, hors ligne">
   <img src="docs/captures/sur-image.png" width="200" alt="La traduction posée sur l'image, à la place du texte d'origine">
 </p>
+
+[English](#english) · [Français](#français)
+
+## English
+
+**Read the text in an image, select it with your finger and translate it — offline, on Android.**
+
+Glyphe recognizes the text in a photo or a screenshot and makes it selectable **right on the
+image**, like Live Text on iPhone: long-press a word, drag the handles, copy. It also
+**translates** it, in a sheet or **laid over the image in place of the original**, like Google
+Lens. Everything happens on the phone: the version with Réserve **does not even have the Internet
+permission**, and the standalone version only uses it to download its translation models.
+
+> A personal app, not published on any store.
+
+### Install and get updates
+
+Glyphe comes in two versions; pick one once and for all:
+
+| | **Standalone** | **With Réserve** |
+|---|---|---|
+| For whom | Glyphe on its own | Glyphe alongside Touche or Verbatim |
+| Translation models (Bergamot, Gemma) | Downloaded by Glyphe on first use | Lent by [Réserve](https://github.com/Didyme33/reserve), shared between the apps |
+| Network permission | Yes, for models only (Hugging Face) | None |
+| File | `glyphe-autonome-X.Y.Z.apk` | `glyphe-X.Y.Z.apk` |
+
+Text reading is the same in both: its models are inside the APK. You switch from one version to
+the other by installing the other APK on top, without losing anything. The standalone version
+also uses Réserve if it is installed.
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) (`app-arm64-v8a-release.apk` on almost every recent phone). It follows GitHub releases and offers each new version.
+2. On the phone, open one of these links, then tap *Import* and *Install*:
+   - **[Glyphe standalone](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.glyphe%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Fglyphe%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Glyphe%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%257D%2522%257D)**
+   - **[Glyphe with Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.glyphe%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Fglyphe%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Glyphe%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Atrue%257D%2522%257D)**, then [add Réserve as well](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve): it downloads and lends the models Glyphe needs for translation.
+
+Without Obtainium: the APK from the [latest release](https://github.com/Didyme33/glyphe/releases/latest), installed by hand (again for every version).
+The APK is built for arm64 processors: almost every Android phone since 2017.
+
+SHA-256 fingerprint of the signing certificate, shown by Obtainium on the app's page:
+`B7:40:FE:EE:D7:AD:22:89:50:0B:9E:36:4A:0F:8E:DF:F1:C4:1A:1C:B6:E6:61:DB:0C:7F:3B:91:9E:ED:E8:B5`.
+Versions older than 20 December 2026 were signed with another key: uninstall such a version before installing the new one.
+
+### What it does
+
+| | |
+|---|---|
+| 📷 **Open** | A photo from the gallery, a new shot, or an image shared from any app (“Read the text”). |
+| ✋ **Select on the image** | Long-press a word, drag the handles; the selection follows reading order, line by line, column by column. |
+| 📋 **Copy** | The selection, or *Copy all*; broken lines and hyphenations are joined back (adjustable). |
+| 🌐 **Translate the selection** | *Translate* in the selection menu: the translation is laid on the image at once. *Translated text*, at the bottom, opens the sheet: the text to copy or share, and the choice between Bergamot and Gemma. |
+| 🖼️ **Translate the image** | The *Translate* tile: each block written in another language is covered by its translation, in the paper and ink colors of the image; *Original* to compare. Blocks already in the target language, prices and names stay as they are. |
+| 📄 **Extracted text** | The full text in a sheet, to copy or share. |
+| 🕘 **Recent** | The last images read, reopened in one tap. |
+| ⚙️ **Settings** | Interface language, reading engine, timed measurements and a detailed report to copy; *Compare ×5* to pit the engines against each other on a real image; downloaded translation models (standalone version). |
+| 🇬🇧🇫🇷 **English or French** | The interface is in French on a phone set to French, in English otherwise; either can be forced in the settings. The translation's target language follows the interface until you pick one. |
+
+Two reading engines: **ML Kit v2** (default, fast) and **PaddleOCR** PP-OCRv5 (the most accurate).
+Translation uses [Bergamot](https://browser.mt/) (the engine of Firefox Translations): 11 target
+languages (FR EN ES DE IT PT NL PL CS UK RU), source language guessed block by block. **Gemma 4
+E2B** can translate the selection more naturally.
+
+### Privacy
+
+- **Nothing leaves the phone**: not the images, not their text, not the translations.
+- Version with Réserve: **no Internet permission**. It is removed from the merged manifest, and
+  the *Settings* screen checks it at runtime.
+- The reading models are **bundled in the APK**: nothing to download.
+- Version with Réserve: the translation models are **borrowed from
+  [Réserve](https://github.com/Didyme33/reserve)**, the only app of the family that downloads (the
+  same models as Touche and Verbatim, never twice). Réserve lends the files read-only.
+- Standalone version: Glyphe downloads its translation models itself, **from Hugging Face only**
+  (any other host is refused, over HTTPS), at addresses pinned to a version, and checks every file
+  against its SHA-256. Nothing else goes through the network.
+
+The technical documentation below (engines, translation, architecture, build) is in French.
+
+---
+
+## Français
+
+**Lire le texte d'une image, le sélectionner du doigt et le traduire — hors ligne, sur Android.**
+
+Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Il le **traduit** aussi, dans une feuille ou **posé sur l'image à la place de l'original**, comme Google Lens. Tout se passe sur le téléphone : la version avec Réserve **n'a même pas la permission Internet**, et la version autonome ne s'en sert que pour télécharger ses modèles de traduction.
+
+> Application personnelle, non publiée sur un store.
 
 ---
 
@@ -62,7 +141,8 @@ Interface sombre, un seul accent : le jaune surligneur.
 
 ## Confidentialité
 
-- **Aucune permission Internet** : elle est retirée du manifeste fusionné, et l'écran *Moteur* le vérifie à l'exécution.
+- **Rien ne sort du téléphone** : ni les images, ni leur texte, ni les traductions.
+- Version avec Réserve : **aucune permission Internet**. Elle est retirée du manifeste fusionné, et l'écran *Réglages* le vérifie à l'exécution.
 - Les modèles de lecture sont **embarqués dans l'APK** : rien à télécharger, rien qui sorte du téléphone.
 - Version avec Réserve : les modèles de traduction sont **empruntés à [Réserve](https://github.com/Didyme33/reserve)**, l'app de la famille qui seule télécharge (les mêmes que Touche et Verbatim, jamais en double). Réserve prête les fichiers en lecture seule ; Glyphe n'a pas la permission Internet.
 - Version autonome : Glyphe télécharge elle-même ses modèles de traduction, **depuis Hugging Face seulement** (`models/Net.kt` refuse tout autre hôte, en HTTPS), à des adresses épinglées sur une version, et contrôle chaque fichier par SHA-256. Rien d'autre ne passe par le réseau : ni les images, ni leur texte.
