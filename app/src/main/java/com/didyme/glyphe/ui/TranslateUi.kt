@@ -31,6 +31,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,15 +46,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.didyme.glyphe.Tr
 import com.didyme.glyphe.TrStatus
+import com.didyme.glyphe.models.Download
 import com.didyme.glyphe.translate.Languages
 import com.didyme.glyphe.ui.theme.G
 import com.didyme.glyphe.ui.theme.T
 import java.util.Locale
 
+/**
+ * Version autonome : les téléchargements en cours, par modèle. `null` dans la version « reserve »
+ * (les modèles s'installent alors dans Réserve).
+ */
+val LocalDownloads = compositionLocalOf<Map<String, Download>?> { null }
+
 /** Ce que les écrans de traduction demandent à l'appelant. */
 class TrActions(
-    /** Ouvre la feuille de Réserve qui propose les modèles manquants. */
+    /** Installe les modèles manquants : feuille de Réserve, ou téléchargement (version autonome). */
     val install: (List<String>, String) -> Unit,
+    /** Version autonome : arrête le téléchargement de ces modèles. */
+    val cancel: (List<String>) -> Unit = {},
     val retry: () -> Unit,
     /** Langues choisies : départ (`null` = deviner), arrivée. */
     val languages: (String?, String) -> Unit,
@@ -104,7 +115,7 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
             Spacer(Modifier.width(12.dp))
             Text(if (tr.engine == "Gemma") L("Gemma se prépare… quelques secondes", "Gemma is getting ready… a few seconds") else L("Traduction", "Translating") + " ${Languages.pair(tr.src, tr.tgt)}…", style = T.Small, maxLines = 2)
         }
-        TrStatus.Missing -> Row(verticalAlignment = Alignment.CenterVertically) {
+        TrStatus.Missing -> LocalDownloads.current?.let { dl -> MissingDownload(tr, actions, dl, compact) } ?: Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (tr.engine == "Gemma") L("Gemma 4 E2B s’installe dans Réserve · ${mo(tr.missingBytes)} (ou choisissez Bergamot)", "Gemma 4 E2B installs through Réserve · ${mo(tr.missingBytes)} (or pick Bergamot)")
                 else L("La traduction ${Languages.pair(tr.src, tr.tgt)} s’installe dans Réserve · ${mo(tr.missingBytes)}", "${Languages.pair(tr.src, tr.tgt)} translation installs through Réserve · ${mo(tr.missingBytes)}"),
@@ -123,6 +134,63 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
             SecondaryButton(L("Réessayer", "Retry"), actions.retry, Modifier.width(124.dp), height = 44.dp)
         }
         TrStatus.Done -> Unit
+    }
+}
+
+/**
+ * Version autonome : les modèles manquants se téléchargent une fois, puis la traduction repart
+ * seule. Avant : leur poids et « Télécharger » ; pendant : la progression et « Annuler » ;
+ * en échec : la raison et « Réessayer ».
+ */
+@Composable
+private fun MissingDownload(tr: Tr, actions: TrActions, dl: Map<String, Download>, compact: Boolean) {
+    val states = tr.missing.mapNotNull { dl[it] }
+    val error = states.firstNotNullOfOrNull { it.error }
+    val purpose = L("Pour traduire ${Languages.pair(tr.src, tr.tgt)} le texte des images", "To translate image text ${Languages.pair(tr.src, tr.tgt)}")
+    val gemma = tr.engine == "Gemma"
+    when {
+        error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(L("Échec du téléchargement", "Download failed") + " · $error", style = T.Small, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(12.dp))
+            SecondaryButton(L("Réessayer", "Retry"), { actions.install(tr.missing, purpose) }, Modifier.width(124.dp), height = 44.dp)
+        }
+        states.isNotEmpty() -> {
+            val done = tr.missing.sumOf { dl[it]?.done ?: 0L }
+            val total = tr.missingBytes.coerceAtLeast(1)
+            val waiting = states.all { it.waitingNetwork }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            if (gemma) L("Téléchargement de Gemma 4 E2B", "Downloading Gemma 4 E2B")
+                            else L("Téléchargement de la traduction ${Languages.pair(tr.src, tr.tgt)}", "Downloading ${Languages.pair(tr.src, tr.tgt)} translation"),
+                            style = T.Small, maxLines = 2,
+                        )
+                        Text(
+                            if (waiting) L("En attente du réseau · ", "Waiting for the network · ") + mo(done) + L(" sur ", " of ") + mo(total)
+                            else mo(done) + L(" sur ", " of ") + mo(total),
+                            style = T.Meta,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    SecondaryButton(L("Annuler", "Cancel"), { actions.cancel(tr.missing) }, Modifier.width(if (compact) 104.dp else 124.dp), height = 44.dp)
+                }
+                LinearProgressIndicator(
+                    progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = G.Accent, trackColor = G.Surf2,
+                )
+            }
+        }
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (gemma) L("Gemma 4 E2B se télécharge une fois · ${mo(tr.missingBytes)}, en Wi-Fi de préférence (ou choisissez Bergamot)", "Gemma 4 E2B downloads once · ${mo(tr.missingBytes)}, preferably on Wi-Fi (or pick Bergamot)")
+                else L("La traduction ${Languages.pair(tr.src, tr.tgt)} se télécharge une fois · ${mo(tr.missingBytes)}, puis marche hors ligne", "${Languages.pair(tr.src, tr.tgt)} translation downloads once · ${mo(tr.missingBytes)}, then works offline"),
+                style = T.Small, modifier = Modifier.weight(1f), maxLines = if (compact) 3 else 4,
+            )
+            Spacer(Modifier.width(12.dp))
+            PrimaryButton(L("Télécharger", "Download"), { actions.install(tr.missing, purpose) }, Modifier.width(132.dp), height = 44.dp)
+        }
     }
 }
 
@@ -272,7 +340,8 @@ private fun meta(tr: Tr) = when (tr.status) {
     else -> "${tr.engine} · " + L("hors ligne", "offline")
 }
 
-fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f ${L("Go", "GB")}".format(com.didyme.glyphe.Lang.locale, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} ${L("Mo", "MB")}"
+/** « 37 Mo », « 2,5 Go » : espace insécable, l'unité ne passe jamais seule à la ligne. */
+fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f\u00A0${L("Go", "GB")}".format(com.didyme.glyphe.Lang.locale, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000}\u00A0${L("Mo", "MB")}"
 private fun seconds(ms: Long) = if (ms < 1000) "$ms ms" else "%.1f s".format(com.didyme.glyphe.Lang.locale, ms / 1000.0)
 
 /** Le choix des langues du mode « Traduire », dans sa propre feuille. */

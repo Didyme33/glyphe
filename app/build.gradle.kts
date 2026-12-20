@@ -32,14 +32,29 @@ android {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.7.1"
+        versionCode = 14
+        versionName = "0.8.0"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone (20 Mo de moins).
         ndk {
             abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    // Deux versions, même applicationId : « reserve » (sans Internet, les modèles de traduction
+    // viennent de Réserve) et « autonome » (télécharge elle-même ses modèles depuis Hugging Face).
+    flavorDimensions += "modeles"
+    productFlavors {
+        create("reserve") {
+            dimension = "modeles"
+            isDefault = true
+            buildConfigField("boolean", "AUTONOMOUS", "false")
+        }
+        create("autonome") {
+            dimension = "modeles"
+            buildConfigField("boolean", "AUTONOMOUS", "true")
         }
     }
 

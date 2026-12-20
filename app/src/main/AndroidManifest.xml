@@ -2,20 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Ajoutées par LiteRT 2.x pour la livraison de modèles par le Play Store (exclue) : inutiles ici. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
-
     <!--
-      Aucune permission Internet : ML Kit (et ses dépendances de journalisation) en
-      déclarent une, retirée ici. Les images ne peuvent donc pas quitter le téléphone.
+      Internet : aucune permission dans la version « reserve » (src/reserve), où ML Kit et LiteRT
+      voient la leur retirée ; la version autonome (src/autonome) ne s'en sert que pour télécharger
+      les modèles de traduction depuis Hugging Face. Les images ne quittent jamais le téléphone.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Traduction : emprunter les modèles de Réserve (apps signées avec la même clé). Déclarée
          aussi ici, au cas où Glyphe serait installée avant Réserve. Réserve est la seule app de la
-         famille qui télécharge ; Glyphe reste sans Internet. -->
+         famille qui télécharge ; Glyphe (version « reserve ») reste sans Internet. La version
+         autonome emprunte aussi à Réserve si elle est là. -->
     <permission
         android:name="com.didyme.reserve.permission.MODELS"
         android:label="@string/reserve_permission_label"

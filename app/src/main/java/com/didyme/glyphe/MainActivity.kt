@@ -23,6 +23,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.didyme.glyphe.data.RecentsStore
 import com.didyme.glyphe.ui.EngineScreen
+import com.didyme.glyphe.ui.LocalDownloads
 import com.didyme.glyphe.ui.HomeScreen
 import com.didyme.glyphe.ui.ReaderScreen
 import com.didyme.glyphe.ui.TextActions
@@ -85,10 +87,18 @@ class MainActivity : ComponentActivity() {
                 }
                 // La feuille de Réserve : au retour, ce qui attendait un modèle repart.
                 val reserve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.retryMissing() }
+                // Version autonome : la notification de progression (Android 13 et plus la fait autoriser).
+                val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 fun trActions(sheet: Boolean) = TrActions(
                     install = { ids, purpose ->
-                        try { reserve.launch(Reserve.requestIntent(ids, purpose)) } catch (e: ActivityNotFoundException) { vm.say(L("Réserve est introuvable", "Réserve is not installed")) }
+                        if (vm.downloads != null) {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            vm.download(ids)
+                        } else try { reserve.launch(Reserve.requestIntent(ids, purpose)) } catch (e: ActivityNotFoundException) { vm.say(L("Réserve est introuvable", "Réserve is not installed")) }
                     },
+                    cancel = vm::cancelDownload,
                     retry = { vm.retryTr(sheet) },
                     languages = { src, tgt -> vm.setLanguages(sheet, src, tgt) },
                     pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) L("prêt", "ready") else mo(vm.translator.sizeOf(it)) } },
@@ -97,6 +107,7 @@ class MainActivity : ComponentActivity() {
                 val sheetActions = remember { trActions(true) }
                 val imageActions = remember { trActions(false) }
 
+                CompositionLocalProvider(LocalDownloads provides s.downloads.takeIf { vm.downloads != null }) {
                 AnimatedContent(s.screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
                     when (screen) {
                         Screen.Home -> HomeScreen(
@@ -139,9 +150,14 @@ class MainActivity : ComponentActivity() {
                             onUiLang = vm::setUiLang,
                             onBench = { vm.benchmark() },
                             onCopyReport = { copy(vm.report()); vm.say(L("Rapport copié", "Report copied")) },
+                            models = if (vm.downloads != null) s.localModels else null,
+                            downloading = s.downloads,
+                            onDeleteModel = vm::deleteModel,
+                            onCancelDownload = { vm.cancelDownload(listOf(it)) },
                             onBack = vm::back,
                         )
                     }
+                }
                 }
             }
         }

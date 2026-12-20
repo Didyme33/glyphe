@@ -2,6 +2,9 @@ package com.didyme.glyphe.translate
 
 import android.content.Context
 import android.util.Log
+import com.didyme.glyphe.models.Catalog
+import com.didyme.glyphe.models.ModelSpec
+import com.didyme.glyphe.models.Models
 import com.didyme.reserve.client.Reserve
 import com.didyme.reserve.client.ReserveFs
 import com.google.ai.edge.litertlm.Backend
@@ -16,7 +19,6 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledFuture
@@ -26,8 +28,8 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Traduction de la sélection par Gemma 4 E2B (LiteRT-LM, sur le CPU), comme le bandeau de Touche :
- * plus naturelle que Bergamot, quelques secondes par texte. Le modèle est emprunté à Réserve ; la
- * préparation de LiteRT-LM (≈ 790 Mo) reste chez Glyphe. Gemma est libéré après 5 min sans usage.
+ * plus naturelle que Bergamot, quelques secondes par texte. Le modèle est téléchargé par Glyphe
+ * (version autonome) ou emprunté à Réserve ; la préparation de LiteRT-LM (≈ 790 Mo) reste chez Glyphe. Gemma est libéré après 5 min sans usage.
  * Un seul fil : LiteRT-LM n'est pas appelé de deux endroits à la fois.
  */
 class GemmaTranslator(context: Context) {
@@ -40,18 +42,12 @@ class GemmaTranslator(context: Context) {
     private var idle: ScheduledFuture<*>? = null
     @Volatile private var current: Conversation? = null
 
-    private val spec: ModelSpec? by lazy {
-        val arr = JSONArray(ctx.assets.open("catalog.json").bufferedReader().use { it.readText() })
-        (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.getString("id") == MODEL }?.let { o ->
-            val files = o.getJSONArray("files")
-            ModelSpec(MODEL, o.getLong("sizeBytes"), (0 until files.length()).associate { files.getJSONObject(it).let { f -> f.getString("role") to f.getString("path") } })
-        }
-    }
+    val spec: ModelSpec? by lazy { Catalog.get(ctx)[MODEL] }
 
     val sizeBytes get() = spec?.sizeBytes ?: 0L
 
-    /** Gemma est dans Réserve. */
-    fun installed(): Boolean = try { MODEL in Reserve.installed(ctx) } catch (_: Exception) { false }
+    /** Gemma est téléchargé ici, ou dans Réserve. */
+    fun installed(): Boolean = Models.isLocal(ctx, MODEL) || try { MODEL in Reserve.installed(ctx) } catch (_: Exception) { false }
 
     /**
      * Traduit [text] de [src] vers [tgt] ; [onText] reçoit le texte complet au fil de l'écriture.
@@ -92,13 +88,14 @@ class GemmaTranslator(context: Context) {
     private fun prepare(): Engine {
         engine?.let { return it }
         val m = spec ?: error("Gemma absent du catalogue")
+        val local = Models.isLocal(ctx, MODEL)
         // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
-        if (!hooked) { System.loadLibrary("LiteRt"); ReserveFs.hook("libLiteRt.so"); System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
-        if (!lent) { Reserve.lend(ctx, MODEL, com.didyme.glyphe.L("Traduire le texte sélectionné", "Translate the selected text")); lent = true }
+        if (!local && !hooked) { System.loadLibrary("LiteRt"); ReserveFs.hook("libLiteRt.so"); System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
+        if (!local && !lent) { Reserve.lend(ctx, MODEL, com.didyme.glyphe.L("Traduire le texte sélectionné", "Translate the selected text")); lent = true }
         val t0 = System.nanoTime()
         val cache = File(ctx.noBackupFilesDir, "litertlm-cache").apply { mkdirs() }
         val e = Engine(EngineConfig(
-            modelPath = "/reserve/$MODEL/${m.path("model")}",
+            modelPath = if (local) File(Models.dir(ctx, MODEL), m.path("model")).path else "/reserve/$MODEL/${m.path("model")}",
             backend = Backend.CPU(threadCount = 4),
             maxNumTokens = CONTEXT,
             cacheDir = cache.absolutePath,
@@ -108,7 +105,7 @@ class GemmaTranslator(context: Context) {
         return e
     }
 
-    /** Réserve a changé : on empruntera de nouveau. */
+    /** Un modèle a changé (téléchargé, ou changé dans Réserve) : on rechargera, et on empruntera de nouveau. */
     fun forget() { pool.execute { close(); lent = false } }
 
     private fun close() { engine?.close(); engine = null }

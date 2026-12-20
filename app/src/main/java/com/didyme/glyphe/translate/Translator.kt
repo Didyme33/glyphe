@@ -1,25 +1,22 @@
 package com.didyme.glyphe.translate
 
 import android.content.Context
+import com.didyme.glyphe.models.Catalog
+import com.didyme.glyphe.models.ModelSpec
+import com.didyme.glyphe.models.Models
 import com.didyme.reserve.client.Reserve
 import com.didyme.reserve.client.ReserveFs
 import com.didyme.verbatim.engine.Bergamot
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import java.util.concurrent.Executors
-
-/** Un modèle de traduction du catalogue de Réserve (`assets/catalog.json`, les entrées Bergamot du catalogue commun). */
-class ModelSpec(val id: String, val sizeBytes: Long, val files: Map<String, String>) {
-    fun path(role: String): String = files[role] ?: error("$id : fichier « $role » absent du catalogue")
-}
 
 /**
  * Traduction hors ligne par Bergamot (le moteur de Firefox Translations), comme dans Touche et
- * Verbatim : un modèle par sens X↔EN, les autres paires passent par l'anglais. Glyphe ne
- * télécharge rien : les modèles sont empruntés à Réserve et apparaissent à Bergamot sous
- * `/reserve/<id>/…` (couche native ReserveFs). Tous les appels passent par un seul fil, comme
- * l'exige la bibliothèque.
+ * Verbatim : un modèle par sens X↔EN, les autres paires passent par l'anglais. Un modèle
+ * téléchargé par Glyphe (version autonome) est lu dans son dossier ; sinon il est emprunté à
+ * Réserve et apparaît à Bergamot sous `/reserve/<id>/…` (couche native ReserveFs). Tous les
+ * appels passent par un seul fil, comme l'exige la bibliothèque.
  */
 class Translator(context: Context) {
     private val ctx = context.applicationContext
@@ -29,7 +26,8 @@ class Translator(context: Context) {
     private val lent = HashSet<String>()
     private var hooked = false
 
-    val catalog: Map<String, ModelSpec> by lazy { parse(ctx.assets.open("catalog.json").bufferedReader().use { it.readText() }) }
+    /** Les modèles Bergamot du catalogue. */
+    val catalog: Map<String, ModelSpec> by lazy { Catalog.get(ctx).filterValues { it.engine == "bergamot" } }
 
     /** Réserve est installée et nous prête ses modèles. */
     fun reserveAvailable() = Reserve.available(ctx)
@@ -43,10 +41,10 @@ class Translator(context: Context) {
     @Volatile private var installedAt = 0L
     @Volatile private var installedSet: Set<String> = emptySet()
 
-    /** Les modèles de Réserve, relus au plus une fois par seconde (le choix des langues en demande dix d'un coup). */
+    /** Les modèles téléchargés ici ou dans Réserve, relus au plus une fois par seconde (le choix des langues en demande dix d'un coup). */
     private fun installed(): Set<String> {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - installedAt > 1000) { installedSet = Reserve.installed(ctx); installedAt = now }
+        if (now - installedAt > 1000) { installedSet = Models.installed(ctx); installedAt = now }
         return installedSet
     }
 
@@ -75,7 +73,7 @@ class Translator(context: Context) {
         split.map { parts -> out.subList(at, at + parts.size).also { at += parts.size }.filter { it.isNotEmpty() }.joinToString(" ") }
     }
 
-    /** Réserve a changé (modèle réinstallé ou supprimé) : on empruntera de nouveau. */
+    /** Un modèle a changé (téléchargé, réinstallé ou supprimé) : on rechargera, et on empruntera de nouveau. */
     suspend fun forget() = withContext(thread) {
         installedAt = 0L
         loaded.values.forEach(Bergamot::nativeFree)
@@ -107,6 +105,8 @@ class Translator(context: Context) {
     }
 
     private fun lend(m: ModelSpec): String {
+        // Téléchargé par Glyphe (version autonome) : un dossier ordinaire, rien à emprunter.
+        if (Models.isLocal(ctx, m.id)) return Models.dir(ctx, m.id).path
         if (!hooked) {
             System.loadLibrary("bergamot-jni")
             ReserveFs.hook("libbergamot-jni.so")
@@ -119,17 +119,6 @@ class Translator(context: Context) {
     }
 
     companion object {
-        fun parse(json: String): Map<String, ModelSpec> {
-            val arr = JSONArray(json)
-            return (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.getString("engine") == "bergamot" }.associate { o ->
-                val files = o.getJSONArray("files")
-                o.getString("id") to ModelSpec(
-                    o.getString("id"), o.getLong("sizeBytes"),
-                    (0 until files.length()).associate { files.getJSONObject(it).let { f -> f.getString("role") to f.getString("path") } },
-                )
-            }
-        }
-
         /** Les modèles de src→tgt : un, ou deux par l'anglais. Vide si la paire n'existe pas. */
         fun route(models: Set<String>, src: String, tgt: String): List<String> {
             val r = when {

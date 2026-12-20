@@ -17,9 +17,23 @@ Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnab
 
 ## Installer et recevoir les mises à jour
 
+Glyphe existe en deux versions, à choisir une fois pour toutes :
+
+| | **Autonome** | **Avec Réserve** |
+|---|---|---|
+| Pour qui | Glyphe seule | Glyphe avec Touche ou Verbatim |
+| Modèles de traduction (Bergamot, Gemma) | Téléchargés par Glyphe au premier usage | Prêtés par [Réserve](https://github.com/Didyme33/reserve), partagés entre les applis |
+| Permission Réseau | Oui, pour les modèles seulement (Hugging Face) | Aucune |
+| Fichier | `glyphe-autonome-X.Y.Z.apk` | `glyphe-X.Y.Z.apk` |
+
+La lecture du texte ne change pas : ses modèles sont dans l'APK, dans les deux versions. On passe
+de l'une à l'autre en installant l'autre APK par-dessus, sans rien perdre. La version autonome se
+sert aussi de Réserve si elle est installée.
+
 1. Installer [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) (`app-arm64-v8a-release.apk` sur presque tous les téléphones récents). Il suit les releases GitHub et propose chaque nouvelle version.
-2. Sur le téléphone, ouvrir ce lien : **[ajouter Glyphe à Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/glyphe)**, puis toucher ＋ et *Installer*.
-3. Faire de même avec [Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve) : c'est elle qui télécharge et prête les modèles dont Glyphe a besoin pour la traduction.
+2. Sur le téléphone, ouvrir l'un de ces liens, puis toucher *Importer* et *Installer* :
+   - **[Glyphe autonome](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.glyphe%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Fglyphe%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Glyphe%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%257D%2522%257D)**
+   - **[Glyphe avec Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.glyphe%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Fglyphe%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Glyphe%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Atrue%257D%2522%257D)**, puis [ajouter aussi Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve) : c'est elle qui télécharge et prête les modèles dont Glyphe a besoin pour la traduction.
 
 Sans Obtainium : l'APK de la [dernière release](https://github.com/Didyme33/glyphe/releases/latest), à installer à la main (et à refaire à chaque version).
 L'APK est compilé pour les processeurs arm64 : c'est le cas de presque tous les téléphones Android depuis 2017.
@@ -50,7 +64,8 @@ Interface sombre, un seul accent : le jaune surligneur.
 
 - **Aucune permission Internet** : elle est retirée du manifeste fusionné, et l'écran *Moteur* le vérifie à l'exécution.
 - Les modèles de lecture sont **embarqués dans l'APK** : rien à télécharger, rien qui sorte du téléphone.
-- Les modèles de traduction sont **empruntés à [Réserve](https://github.com/Didyme33/reserve)**, l'app de la famille qui seule télécharge (les mêmes que Touche et Verbatim, jamais en double). Réserve prête les fichiers en lecture seule ; Glyphe reste sans Internet.
+- Version avec Réserve : les modèles de traduction sont **empruntés à [Réserve](https://github.com/Didyme33/reserve)**, l'app de la famille qui seule télécharge (les mêmes que Touche et Verbatim, jamais en double). Réserve prête les fichiers en lecture seule ; Glyphe n'a pas la permission Internet.
+- Version autonome : Glyphe télécharge elle-même ses modèles de traduction, **depuis Hugging Face seulement** (`models/Net.kt` refuse tout autre hôte, en HTTPS), à des adresses épinglées sur une version, et contrôle chaque fichier par SHA-256. Rien d'autre ne passe par le réseau : ni les images, ni leur texte.
 
 ---
 
@@ -72,7 +87,7 @@ L'alphabet latin couvre le français, l'anglais, l'allemand, le tchèque, le pol
 Même moteur et mêmes modèles que **Touche** : [Bergamot](https://browser.mt/) (le moteur de Firefox Translations), un modèle par sens X↔anglais, les autres paires passent par l'anglais. 11 langues d'arrivée (FR EN ES DE IT PT NL PL CS UK RU) ; en départ, les 9 que la lecture latine sait lire.
 
 - **Langue de départ devinée bloc par bloc** (mots outils et lettres propres à chaque langue, plus l'indice de ML Kit quand il y en a un) ; on peut la fixer. La langue d'arrivée est retenue ; un texte déjà dans cette langue part vers l'anglais.
-- **Modèle manquant** : un bouton ouvre la feuille de Réserve (« Glyphe demande un modèle ») ; la traduction repart seule dès que le modèle est là.
+- **Modèle manquant** : avec Réserve, un bouton ouvre sa feuille (« Glyphe demande un modèle ») ; en version autonome, *Télécharger* lance le téléchargement (progression, *Annuler*, reprise après une coupure, notification si on quitte l'appli). Dans les deux cas, la traduction repart seule dès que le modèle est là. Les modèles téléchargés se suppriment dans Réglages › Modèles de traduction.
 - **Sur l'image** : on traduit bloc par bloc (une phrase ne traverse pas deux colonnes), puis la traduction est **habillée mot à mot dans les lignes d'origine**, à la plus grande taille commune qui tient (jusqu'à 10 % de resserrement). Le papier est la médiane des couleurs autour de la ligne, l'encre celle des pixels qui s'en écartent le plus. Les titres en capitales sont traduits en minuscules puis remis en capitales (Bergamot les traduit mal tels quels).
 - Bergamot tourne dans le processus de Glyphe, sur un seul fil ; la couche native `reserve_fs.c` (reprise de Touche) lui présente les fichiers prêtés sous `/reserve/<modèle>/…`.
 
@@ -91,12 +106,18 @@ app/src/main/java/com/didyme/glyphe/
 │                   Blocks       regroupe les lignes en paragraphes et en colonnes
 │                   Geometry     quadrilatères, distance de lecture (une poignée reste sur sa ligne)
 ├── translate/      Traduction : Languages, LanguageGuess et Overlay (passages, habillage,
-│                   Kotlin pur testé sur la JVM), Translator (Bergamot + prêt de Réserve),
+│                   Kotlin pur testé sur la JVM), Translator (Bergamot), GemmaTranslator,
 │                   Ink (couleurs prises sur l'image, peinture de la traduction)
+├── models/         Catalogue, modèles téléchargés (files/models/<id>/, témoin .ok) ou prêtés
+│                   par Réserve, interface de la file de téléchargement
 ├── data/           Chargement d'image, récents, réglages
 └── ui/             Jetpack Compose : accueil, lecteur (ImageTextView), feuille de texte,
                     traduction (TranslateUi), moteur
 com/didyme/reserve/client/   Client de Réserve (copie de celui de Touche)
+
+app/src/reserve/    Version avec Réserve : retire la permission Internet ; pas de file
+app/src/autonome/   Version autonome : Net (Hugging Face seulement), ModelDownloads (reprise,
+                    SHA-256, attente du réseau), DownloadService (notification de progression)
 com/didyme/verbatim/engine/  Bergamot : nom imposé par libbergamot-jni.so (compilée pour Verbatim)
 app/src/main/cpp/            reserve_fs.c : ouvre les fichiers prêtés pour la bibliothèque du moteur
 
@@ -108,7 +129,7 @@ models-src/         Chaîne de préparation des modèles (Python)
 └── samples/        Page de test (Proust) et son texte attendu
 ```
 
-Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et restent hors dépôt ; les modèles finaux sont dans `app/src/main/assets/paddle/`. `assets/catalog.json` = les entrées Bergamot du catalogue commun de Réserve (à resynchroniser si Réserve change de version de modèles).
+Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et restent hors dépôt ; les modèles finaux sont dans `app/src/main/assets/paddle/`. `assets/catalog.json` = les entrées Bergamot et Gemma du catalogue de Réserve, copiées telles quelles avec leurs adresses épinglées (à resynchroniser si Réserve change de version de modèles ; ne pas les remplacer par `main`, la version autonome téléchargerait un autre fichier que celui que Réserve prête).
 
 ---
 
@@ -117,14 +138,14 @@ Les sorties intermédiaires (`onnx/`, `tfl/`, `calib/`) se régénèrent et rest
 **Prérequis** : JDK 17, SDK Android (compileSdk 35, minSdk 28), NDK 29 et CMake (couche de prêt de Réserve).
 
 ```sh
-# APK de test (arm64 + x86_64 pour l'émulateur)
-./gradlew assembleDebug
+# APK de test (arm64 + x86_64 pour l'émulateur), version avec Réserve ou autonome
+./gradlew assembleReserveDebug assembleAutonomeDebug
 
-# APK release pour le téléphone (arm64 seul, minifié)
-./gradlew -Ppixel assembleRelease
+# APK release pour le téléphone (arm64 seul, minifié), les deux versions
+./gradlew -Ppixel assembleReserveRelease assembleAutonomeRelease
 
 # Tests JVM (mise en page du texte, blocs, port PaddleOCR, langues, habillage de la traduction)
-./gradlew testDebugUnitTest
+./gradlew testReserveDebugUnitTest
 ```
 
 > L'APK release est signé avec la clé de publication de Didyme33 (hors du dépôt ; `didyme.signing=<chemin de signing.properties>` dans `~/.gradle/gradle.properties`, sans quoi la release ne se construit pas) — la même que Réserve : c'est ce qui autorise le prêt des modèles (permission `signature`).

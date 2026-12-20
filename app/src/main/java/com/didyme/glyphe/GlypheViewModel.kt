@@ -25,6 +25,11 @@ import com.didyme.glyphe.translate.Overlay
 import com.didyme.glyphe.translate.PaintedLine
 import com.didyme.glyphe.translate.GemmaTranslator
 import com.didyme.glyphe.translate.Translator
+import com.didyme.glyphe.models.Autonomy
+import com.didyme.glyphe.models.Catalog
+import com.didyme.glyphe.models.Download
+import com.didyme.glyphe.models.ModelSpec
+import com.didyme.glyphe.models.Models
 import com.didyme.reserve.client.Reserve
 import android.database.ContentObserver
 import android.os.Handler
@@ -79,6 +84,10 @@ data class UiState(
     /** En mode « Traduire » : `false` = on regarde l'original un instant. */
     val showTranslation: Boolean = true,
     val target: String = "fr",
+    /** Version autonome : les téléchargements en cours (ou en échec), par modèle. */
+    val downloads: Map<String, Download> = emptyMap(),
+    /** Version autonome : les modèles téléchargés par Glyphe (écran Réglages). */
+    val localModels: List<ModelSpec> = emptyList(),
 )
 
 enum class TrStatus { Working, Missing, NoReserve, Failed, Done }
@@ -93,7 +102,7 @@ data class Tr(
     val tgt: String,
     val srcAuto: Boolean,
     val status: TrStatus = TrStatus.Working,
-    /** Modèles à installer dans Réserve, et leur poids. */
+    /** Modèles à installer (dans Réserve, ou à télécharger dans la version autonome), et leur poids. */
     val missing: List<String> = emptyList(),
     val missingBytes: Long = 0,
     val error: String? = null,
@@ -312,6 +321,71 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         try { app.contentResolver.registerContentObserver(Reserve.MODELS, true, reserveWatch) } catch (_: Exception) {}
     }
 
+    // --- Téléchargements (version autonome) ------------------------------------------------------
+
+    /** La file de téléchargement ; `null` dans la version « reserve », qui n'a pas le réseau. */
+    val downloads = Autonomy.downloads(app)
+
+    private val downloadWatch: () -> Unit = {
+        val before = _state.value.downloads
+        val now = downloads?.snapshot().orEmpty()
+        _state.update { it.copy(downloads = now) }
+        // Un modèle a quitté la file sans erreur : il est arrivé (ou a été annulé). Ce qui
+        // l'attendait repart.
+        val gone = before.keys - now.keys
+        if (gone.isNotEmpty()) {
+            refreshLocalModels()
+            viewModelScope.launch {
+                release(gone)
+                retryMissing()
+            }
+        }
+    }
+
+    init {
+        downloads?.let { q ->
+            q.addListener(downloadWatch)
+            _state.update { it.copy(downloads = q.snapshot()) }
+            refreshLocalModels()
+        }
+    }
+
+    /** Télécharge [ids] (version autonome). */
+    fun download(ids: List<String>) {
+        val q = downloads ?: return
+        val all = Catalog.get(getApplication())
+        q.enqueue(ids.mapNotNull { all[it] })
+    }
+
+    fun cancelDownload(ids: List<String>) { ids.forEach { downloads?.cancel(it) } }
+
+    /** Les moteurs lâchent [ids] : ils rouvriront le modèle là où il est désormais (ou le diront manquant). */
+    private suspend fun release(ids: Set<String>) {
+        if (GemmaTranslator.MODEL in ids) gemma.forget()
+        if (ids.any { it != GemmaTranslator.MODEL }) translator.forget()
+    }
+
+    private fun refreshLocalModels() {
+        if (downloads == null) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val list = withContext(Dispatchers.IO) {
+                val all = Catalog.get(app)
+                Models.local(app).mapNotNull { all[it] }.sortedWith(compareBy({ it.engine != "litert" }, { it.name }))
+            }
+            _state.update { it.copy(localModels = list) }
+        }
+    }
+
+    /** Supprime un modèle téléchargé par Glyphe : les moteurs le lâchent d'abord. */
+    fun deleteModel(id: String) {
+        viewModelScope.launch {
+            release(setOf(id))
+            withContext(Dispatchers.IO) { Models.delete(getApplication(), id) }
+            refreshLocalModels()
+        }
+    }
+
     /** Gemma pour la feuille ouverte seulement : chaque nouvelle traduction repart de Bergamot. */
     private var sheetGemma = false
 
@@ -388,7 +462,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             val t0 = SystemClock.elapsedRealtime()
             try {
                 val used = langs.filterNotNull().distinct()
-                if (used.isNotEmpty() && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
+                if (used.isNotEmpty() && downloads == null && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
                 if (useGemma) {
                     if (!withContext(Dispatchers.IO) { gemma.installed() }) {
                         put(base.copy(status = TrStatus.Missing, missing = listOf(GemmaTranslator.MODEL), missingBytes = gemma.sizeBytes))
@@ -444,6 +518,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         engines.forEach { it.close() }
         try { getApplication<Application>().contentResolver.unregisterContentObserver(reserveWatch) } catch (_: Exception) {}
+        downloads?.removeListener(downloadWatch)
     }
 }
 
