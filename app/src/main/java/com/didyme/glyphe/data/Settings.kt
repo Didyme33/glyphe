@@ -35,7 +35,7 @@ class Settings(context: Context) {
 
     /** Gemma affine la traduction de l'écran quand il s'arrête. */
     var liveGemma: Boolean
-        get() = prefs.getBoolean("liveGemma", true)
+        get() = prefs.getBoolean("liveGemma", false)
         set(v) = prefs.edit().putBoolean("liveGemma", v).apply()
 
     /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */

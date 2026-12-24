@@ -72,7 +72,7 @@ class CompensateTest {
 
 class AddressTest {
     @Test fun `une adresse ne se traduit pas`() {
-        for (a in listOf("localhost:8799/en.html", "example.com", "me@example.com", "https://a.b/c")) assertTrue(a, LiveService.ADDRESS.matches(a))
-        for (t in listOf("Pay now", "Done.", "Hello", "See example.com for help")) assertFalse(t, LiveService.ADDRESS.matches(t))
+        for (a in listOf("localhost:8799/en.html", "example.com", "me@example.com", "https://a.b/c", "t localhost:8799/en.html +")) assertTrue(a, LiveService.ADDRESS.matches(a))
+        for (t in listOf("Pay now", "Done.", "Hello", "See example.com for help", "Go to example.com")) assertFalse(t, LiveService.ADDRESS.matches(t))
     }
 }

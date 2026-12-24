@@ -444,8 +444,9 @@ class LiveService : Service() {
     companion object {
         const val GRANT = "accord"
 
-        /** Une adresse web ou de courriel se montre telle quelle : traduite, elle tromperait. */
-        val ADDRESS = Regex("""\S*\w[./@:]\w\S*""")
+        /** Une adresse web ou de courriel se montre telle quelle : traduite, elle tromperait.
+         * Les icônes voisines d'une barre d'adresse se lisent comme des signes isolés. */
+        val ADDRESS = Regex("""(\S\s+)*\S*\w[./@:]\w\S*(\s+\S)*""")
         private const val STOP = "com.didyme.glyphe.STOP"
         private const val CHANNEL = "ecran"
         private const val ID = 7
