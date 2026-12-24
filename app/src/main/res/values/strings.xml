@@ -4,4 +4,5 @@
 <resources>
     <string name="share_label">Read the text</string>
     <string name="reserve_permission_label">Borrow models from Réserve</string>
+    <string name="translate_label">Translate</string>
 </resources>

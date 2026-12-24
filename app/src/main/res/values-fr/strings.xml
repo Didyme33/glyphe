@@ -2,4 +2,5 @@
 <resources>
     <string name="share_label">Lire le texte</string>
     <string name="reserve_permission_label">Emprunter les modèles de Réserve</string>
+    <string name="translate_label">Traduire</string>
 </resources>

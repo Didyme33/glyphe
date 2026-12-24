@@ -18,6 +18,7 @@ object LanguageGuess {
         "nl" to "de het een en is zijn niet van voor met op in te dat die er dit ook aan als bij maar om naar of uit wat wordt worden kan je we hij zij ze ik".words(),
         "pl" to "i w na z do nie jest to się że jak ale o od po dla są czy tak co przez jego jej już tylko może być był było oraz który która które".words(),
         "cs" to "a v na je se že s z do to jsou není jak ale o od po pro by jsem jeho její už jen může být byl bylo který která které také tak aby nebo".words(),
+        "sk" to "a v na je sa si že s z zo do to sú nie ako ale o od po pre pri by som jeho jej už len môže byť bol bola bolo ktorý ktorá ktoré tiež tak aby alebo".words(),
     )
 
     /** Lettres propres à une langue (ou presque) : un indice fort même sur deux ou trois mots. */
@@ -27,7 +28,8 @@ object LanguageGuess {
         "ß".forEach { put(it, "de") }
         "ãõ".forEach { put(it, "pt") }
         "łąęśźżń".forEach { put(it, "pl") }
-        "řěůťď".forEach { put(it, "cs") }
+        "řěů".forEach { put(it, "cs") }
+        "ľĺŕ".forEach { put(it, "sk") }
     }
 
     /**

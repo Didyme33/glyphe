@@ -3,7 +3,6 @@ package com.didyme.glyphe
 import android.Manifest
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -37,6 +36,7 @@ import com.didyme.glyphe.ui.LocalDownloads
 import com.didyme.glyphe.ui.HomeScreen
 import com.didyme.glyphe.ui.ReaderScreen
 import com.didyme.glyphe.ui.TextActions
+import com.didyme.glyphe.ui.TextScreen
 import com.didyme.glyphe.ui.TrActions
 import com.didyme.glyphe.ui.TrState
 import com.didyme.glyphe.ui.mo
@@ -47,6 +47,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val vm: GlypheViewModel by viewModels()
+    private val text: TextViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -79,11 +80,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                BackHandler(enabled = s.screen != Screen.Home) { vm.back() }
+                fun back() { if (s.screen == Screen.Text) text.reset(); vm.back() }
+                BackHandler(enabled = s.screen != Screen.Home) { back() }
 
                 val engineName = vm.engines.first { it.id == s.engineId }.name
                 val actions = remember {
-                    TextActions(copy = ::copy, share = ::shareText, search = ::search, say = vm::say)
+                    TextActions(copy = ::copyText, share = ::shareText, search = ::search, say = vm::say)
                 }
                 // La feuille de Réserve : au retour, ce qui attendait un modèle repart.
                 val reserve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.retryMissing() }
@@ -122,7 +124,17 @@ class MainActivity : ComponentActivity() {
                             onRecent = vm::openRecent,
                             onDeleteRecent = vm::deleteRecent,
                             onEngine = { vm.go(Screen.Engine) },
+                            onText = { vm.go(Screen.Text) },
                         )
+                        Screen.Text -> {
+                            val t by text.state.collectAsStateWithLifecycle()
+                            TextScreen(
+                                input = t.input, tr = t.tr, idle = t.idle, actions = textTrActions(text),
+                                onInput = { text.setInput(it, typing = true) }, onPaste = ::pasteText,
+                                onClear = text::clear, onSwap = text::swap,
+                                onCopy = ::copyText, onShare = ::shareText, onBack = ::back,
+                            )
+                        }
                         Screen.Reader -> ReaderScreen(
                             doc = s.doc,
                             engineName = engineName,
@@ -149,7 +161,7 @@ class MainActivity : ComponentActivity() {
                             uiLang = com.didyme.glyphe.Lang.choice,
                             onUiLang = vm::setUiLang,
                             onBench = { vm.benchmark() },
-                            onCopyReport = { copy(vm.report()); vm.say(L("Rapport copié", "Report copied")) },
+                            onCopyReport = { copyText(vm.report()); vm.say(L("Rapport copié", "Report copied")) },
                             models = if (vm.downloads != null) s.localModels else null,
                             downloading = s.downloads,
                             onDeleteModel = vm::deleteModel,
@@ -168,6 +180,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.retryMissing()
+        text.retryMissing()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -195,13 +208,10 @@ class MainActivity : ComponentActivity() {
         if (uri != null) vm.open(uri) else vm.say(L("Le presse-papiers ne contient pas d’image", "The clipboard holds no image"))
     }
 
-    private fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Glyphe", text))
-    }
-
-    private fun shareText(text: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, null))
+    private fun pasteText() {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip
+        val t = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.takeIf { it.uri == null }?.coerceToText(this)?.toString()
+        if (t.isNullOrBlank()) vm.say(L("Le presse-papiers ne contient pas de texte", "The clipboard holds no text")) else text.setInput(t)
     }
 
     /** Confie la recherche à une autre application : Glyphe n'a pas accès à Internet. */

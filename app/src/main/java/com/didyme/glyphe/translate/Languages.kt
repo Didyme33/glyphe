@@ -4,24 +4,24 @@ import com.didyme.glyphe.Lang
 
 /**
  * Les langues de la traduction : celles des modèles Bergamot de Réserve (les mêmes que Touche et
- * Verbatim). Toutes sont possibles en langue d'arrivée ; en langue de départ, seules comptent
- * celles que la lecture sait lire (alphabet latin : pas d'ukrainien ni de russe sur une image).
+ * Verbatim). Toutes sont possibles en langue d'arrivée, et en langue de départ pour un texte ; sur une
+ * image, seules comptent celles que la lecture sait lire (alphabet latin : ni ukrainien ni russe).
  */
 object Languages {
-    val ALL = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs", "uk", "ru")
+    val ALL = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs", "sk", "uk", "ru")
 
     /** Lues par ML Kit et PaddleOCR (modèles latins). */
-    val READABLE = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs")
+    val READABLE = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs", "sk")
 
     private val NAMES = mapOf(
         "fr" to "Français", "en" to "Anglais", "es" to "Espagnol", "de" to "Allemand", "it" to "Italien",
-        "pt" to "Portugais", "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque",
+        "pt" to "Portugais", "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque", "sk" to "Slovaque",
         "uk" to "Ukrainien", "ru" to "Russe",
     )
 
     private val NAMES_EN = mapOf(
         "fr" to "French", "en" to "English", "es" to "Spanish", "de" to "German", "it" to "Italian",
-        "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech",
+        "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "sk" to "Slovak",
         "uk" to "Ukrainian", "ru" to "Russian",
     )
 

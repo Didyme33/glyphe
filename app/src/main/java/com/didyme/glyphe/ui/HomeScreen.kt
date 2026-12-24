@@ -50,6 +50,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +74,7 @@ fun HomeScreen(
     onRecent: (String) -> Unit,
     onDeleteRecent: (String) -> Unit,
     onEngine: () -> Unit,
+    onText: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf<Recent?>(null) }
 
@@ -93,7 +97,7 @@ fun HomeScreen(
             }
         }
         Text(
-            L("Le texte de vos images, lu sur le téléphone.\nRien ne part sur Internet.", "The text in your images, read on the phone.\nNothing goes to the Internet."),
+            L("Lire et traduire, sur le téléphone.\nRien ne part sur Internet.", "Read and translate, on the phone.\nNothing goes to the Internet."),
             style = T.Lead, modifier = Modifier.offset(y = (-8).dp),
         )
 
@@ -101,13 +105,15 @@ fun HomeScreen(
             Modifier.clip(RoundedCornerShape(28.dp)).background(G.Surf).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Illustration(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(18.dp)))
+            Illustration(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp)))
             PrimaryButton(L("Ouvrir une image", "Open an image"), onPick, Modifier.fillMaxWidth(), icon = Ic.Image)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(L("Photo", "Camera"), onCamera, Modifier.weight(1f), icon = Ic.Camera)
                 SecondaryButton(L("Coller", "Paste"), onPaste, Modifier.weight(1f), icon = Ic.Paste)
             }
         }
+
+        TextCard(onText)
 
         if (recents.isNotEmpty()) {
             SectionLabel(L("Récents", "Recent"))
@@ -128,9 +134,12 @@ fun HomeScreen(
             Modifier.fillMaxWidth().border(1.dp, G.Rule, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Ic.Share, null, tint = G.Accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(12.dp))
-            Text(L("Partagez une image vers Glyphe depuis Photos ou une capture d’écran.", "Share an image to Glyphe from Photos or a screenshot."), style = T.Small)
+            val word = L("Traduire", "Translate")
+            val hint = L("Dans vos autres applis : sélectionnez du texte, puis touchez $word.", "In your other apps: select some text, then tap $word.")
+            Text(buildAnnotatedString {
+                append(hint)
+                addStyle(SpanStyle(color = G.Ink, fontWeight = FontWeight.Medium), hint.lastIndexOf(word), hint.lastIndexOf(word) + word.length)
+            }, style = T.Small)
         }
     }
 
@@ -155,7 +164,7 @@ private fun RecentTile(r: Recent, thumbnail: (String, Int) -> Bitmap?, onClick: 
         modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLong),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp)).background(G.Surf2)) {
+        Box(Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp)).background(G.Surf2)) {
             bmp?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column {

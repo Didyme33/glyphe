@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Reader, Engine }
+enum class Screen { Home, Reader, Engine, Text }
 
 /** L'image ouverte. [run] est `null` tant que la lecture n'est pas finie. */
 data class Doc(
@@ -90,7 +90,8 @@ data class UiState(
     val localModels: List<ModelSpec> = emptyList(),
 )
 
-enum class TrStatus { Working, Missing, NoReserve, Failed, Done }
+/** [Unknown] : une écriture qu'on ne sait pas encore traduire (texte seulement). */
+enum class TrStatus { Working, Missing, NoReserve, Unknown, Failed, Done }
 
 /**
  * Une traduction : de [sel] (toute l'image si `null`), de [src] vers [tgt]. [srcAuto] : la
@@ -301,8 +302,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Traduction ---------------------------------------------------------------------------------
 
-    val translator = Translator(app)
-    val gemma = GemmaTranslator(app)
+    val translator = Translator.get(app)
+    val gemma = GemmaTranslator.get(app)
     private var trJob: Job? = null
     private var sheetJob: Job? = null
 

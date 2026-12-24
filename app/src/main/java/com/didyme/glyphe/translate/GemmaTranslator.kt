@@ -32,7 +32,7 @@ import kotlin.coroutines.coroutineContext
  * (version autonome) ou emprunté à Réserve ; la préparation de LiteRT-LM (≈ 790 Mo) reste chez Glyphe. Gemma est libéré après 5 min sans usage.
  * Un seul fil : LiteRT-LM n'est pas appelé de deux endroits à la fois.
  */
-class GemmaTranslator(context: Context) {
+class GemmaTranslator private constructor(context: Context) {
     private val ctx = context.applicationContext
     private val pool = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "gemma") }
     private val thread = pool.asCoroutineDispatcher()
@@ -51,15 +51,16 @@ class GemmaTranslator(context: Context) {
 
     /**
      * Traduit [text] de [src] vers [tgt] ; [onText] reçoit le texte complet au fil de l'écriture.
+     * [photo] : le texte a été lu sur une image, avec ses coupures de lignes.
      * Annuler la coroutine arrête Gemma.
      */
-    suspend fun translate(text: String, src: String, tgt: String, onText: (String) -> Unit): String {
+    suspend fun translate(text: String, src: String, tgt: String, photo: Boolean = true, onText: (String) -> Unit): String {
         val job = coroutineContext[Job]
         return withContext(thread) {
             idle?.cancel(false)
             val e = prepare()
             val config = ConversationConfig(
-                systemInstruction = Contents.of(SYSTEM),
+                systemInstruction = Contents.of(if (photo) SYSTEM else SYSTEM.replace("un texte lu sur une photo", "un texte")),
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3, seed = 1234),
                 maxOutputToken = (text.length / 2 + 200).coerceAtMost(CONTEXT / 2),
             )
@@ -69,7 +70,7 @@ class GemmaTranslator(context: Context) {
                 val sb = StringBuilder()
                 val done = CountDownLatch(1)
                 var failure: Throwable? = null
-                conv.sendMessageAsync(prompt(text, src, tgt), object : MessageCallback {
+                conv.sendMessageAsync(prompt(text, src, tgt, photo), object : MessageCallback {
                     override fun onMessage(message: Message) { sb.append(message.toString()); onText(clean(sb.toString())) }
                     override fun onDone() { done.countDown() }
                     override fun onError(throwable: Throwable) { failure = throwable; done.countDown() }
@@ -111,6 +112,11 @@ class GemmaTranslator(context: Context) {
     private fun close() { engine?.close(); engine = null }
 
     companion object {
+        @Volatile private var instance: GemmaTranslator? = null
+
+        /** Un seul Gemma pour toute l'appli : il occupe plusieurs centaines de mégaoctets. */
+        fun get(ctx: Context): GemmaTranslator = instance ?: synchronized(this) { instance ?: GemmaTranslator(ctx).also { instance = it } }
+
         const val MODEL = "gemma-4-e2b-litert"
         /** Contexte : texte + traduction. Au moins 2 048 (en dessous, LiteRT-LM refuse d'allouer). */
         const val CONTEXT = 2048
@@ -124,9 +130,9 @@ class GemmaTranslator(context: Context) {
             Garde les noms propres, les chiffres, les prix, les dates et les liens exacts. Garde les paragraphes.
         """.trimIndent()
 
-        fun prompt(text: String, src: String, tgt: String) =
+        fun prompt(text: String, src: String, tgt: String, photo: Boolean = true) =
             "Traduis ce texte en ${Languages.nameFr(tgt).lowercase()} (il est sans doute en ${Languages.nameFr(src).lowercase()}). " +
-                "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la.\n\nTexte :\n$text"
+                (if (photo) "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la." else "") + "\n\nTexte :\n$text"
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */
         fun clean(out: String): String {

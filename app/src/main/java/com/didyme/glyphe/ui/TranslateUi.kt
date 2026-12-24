@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +72,12 @@ class TrActions(
     val pairState: (String, String) -> String,
     /** Feuille de la sélection : Gemma (vrai) ou Bergamot. */
     val setGemma: (Boolean) -> Unit = {},
+    /** Les langues de départ proposées : celles qu'on sait lire sur une image, ou toutes pour un texte. */
+    val sources: List<String> = Languages.READABLE,
+    /** Pourquoi Glyphe demande un modèle (montré par Réserve). */
+    val purpose: (Tr) -> String = { L("Pour traduire ${Languages.pair(it.src, it.tgt)} le texte des images", "To translate image text ${Languages.pair(it.src, it.tgt)}") },
+    /** Sous le choix des langues. */
+    val hint: () -> String = { L("La langue d’arrivée est retenue. « Deviner » reconnaît la langue de chaque bloc de texte.", "The target language is remembered. “Detect” recognizes the language of each text block.") },
 )
 
 /** Le moteur de la sélection : « Gemma | Bergamot », l'actif en surbrillance. */
@@ -98,8 +105,8 @@ fun PairChip(tr: Tr, onClick: () -> Unit, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            (if (tr.srcAuto) "${Languages.name(tr.src)} (auto)" else Languages.name(tr.src)) + "  →  " + Languages.name(tr.tgt),
-            style = T.Label.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            (if (tr.src.isEmpty()) L("Deviner", "Detect") else if (tr.srcAuto) "${Languages.name(tr.src)} (auto)" else Languages.name(tr.src)) + "  →  " + Languages.name(tr.tgt),
+            style = T.Label.copy(fontSize = 14.sp), maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(4.dp))
         Icon(Ic.Chevron, null, tint = G.Ink2, modifier = Modifier.size(18.dp))
@@ -122,10 +129,14 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
                 style = T.Small, modifier = Modifier.weight(1f), maxLines = if (compact) 3 else 4,
             )
             Spacer(Modifier.width(12.dp))
-            PrimaryButton(L("Installer", "Install"), { actions.install(tr.missing, L("Pour traduire ${Languages.pair(tr.src, tr.tgt)} le texte des images", "To translate image text ${Languages.pair(tr.src, tr.tgt)}")) }, Modifier.width(124.dp), height = 44.dp)
+            PrimaryButton(L("Installer", "Install"), { actions.install(tr.missing, actions.purpose(tr)) }, Modifier.width(124.dp), height = 44.dp)
         }
         TrStatus.NoReserve -> Text(
             L("Installez Réserve pour traduire : c’est elle qui télécharge les modèles. Glyphe reste sans accès à Internet.", "Install Réserve to translate: it downloads the models. Glyphe itself stays offline."),
+            style = T.Small,
+        )
+        TrStatus.Unknown -> Text(
+            L("Glyphe ne sait pas encore traduire cette écriture : seulement les alphabets latin et cyrillique.", "Glyphe can’t translate this script yet: only the Latin and Cyrillic alphabets."),
             style = T.Small,
         )
         TrStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +157,7 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
 private fun MissingDownload(tr: Tr, actions: TrActions, dl: Map<String, Download>, compact: Boolean) {
     val states = tr.missing.mapNotNull { dl[it] }
     val error = states.firstNotNullOfOrNull { it.error }
-    val purpose = L("Pour traduire ${Languages.pair(tr.src, tr.tgt)} le texte des images", "To translate image text ${Languages.pair(tr.src, tr.tgt)}")
+    val purpose = actions.purpose(tr)
     val gemma = tr.engine == "Gemma"
     when {
         error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +274,7 @@ fun LanguagePicker(tr: Tr, actions: TrActions, modifier: Modifier = Modifier, on
         SectionLabel(L("Depuis", "From"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(L("Deviner", "Detect"), null, tr.srcAuto) { actions.languages(null, tr.tgt); onDone() }
-            for (c in Languages.READABLE) Pill(Languages.name(c), null, !tr.srcAuto && tr.src == c) {
+            for (c in actions.sources) Pill(Languages.name(c), null, !tr.srcAuto && tr.src == c) {
                 actions.languages(c, if (c == tr.tgt) (if (c == "fr") "en" else "fr") else tr.tgt); onDone()
             }
         }
@@ -272,12 +283,12 @@ fun LanguagePicker(tr: Tr, actions: TrActions, modifier: Modifier = Modifier, on
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (c in Languages.ALL) {
                 if (c == tr.src) continue
-                Pill(Languages.name(c), actions.pairState(tr.src, c).takeIf { c != tr.src }, tr.tgt == c) {
+                Pill(Languages.name(c), if (tr.src.isEmpty()) null else actions.pairState(tr.src, c), tr.tgt == c) {
                     actions.languages(tr.src.takeUnless { tr.srcAuto }, c); onDone()
                 }
             }
         }
-        Text(L("La langue d’arrivée est retenue. « Deviner » reconnaît la langue de chaque bloc de texte.", "The target language is remembered. “Detect” recognizes the language of each text block."), style = T.Small)
+        Text(actions.hint(), style = T.Small)
     }
 }
 

@@ -2,7 +2,7 @@ package com.didyme.glyphe.data
 
 import android.content.Context
 
-/** Quatre réglages seulement : pas besoin de DataStore. */
+/** Cinq réglages seulement : pas besoin de DataStore. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("glyphe", Context.MODE_PRIVATE)
 
@@ -18,6 +18,11 @@ class Settings(context: Context) {
     var target: String
         get() = prefs.getString("target", null) ?: com.didyme.glyphe.Lang.current
         set(v) = prefs.edit().putString("target", v).apply()
+
+    /** La langue vers laquelle part un texte déjà écrit dans [target] : l'anglais, ou la dernière choisie. */
+    var away: String
+        get() = prefs.getString("away", null) ?: if (target == "en") "fr" else "en"
+        set(v) = prefs.edit().putString("away", v).apply()
 
     /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */
     var uiLang: String

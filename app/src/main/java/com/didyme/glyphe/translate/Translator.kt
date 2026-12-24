@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
  * Réserve et apparaît à Bergamot sous `/reserve/<id>/…` (couche native ReserveFs). Tous les
  * appels passent par un seul fil, comme l'exige la bibliothèque.
  */
-class Translator(context: Context) {
+class Translator private constructor(context: Context) {
     private val ctx = context.applicationContext
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "traduction") }.asCoroutineDispatcher()
     private val service by lazy { Bergamot.nativeService(256) }
@@ -113,12 +113,17 @@ class Translator(context: Context) {
             hooked = true
         }
         if (lent.add(m.id)) {
-            try { Reserve.lend(ctx, m.id, com.didyme.glyphe.L("Traduire le texte des images", "Translate the text in images")) } catch (e: Exception) { lent.remove(m.id); throw e }
+            try { Reserve.lend(ctx, m.id, com.didyme.glyphe.L("Traduire des images et du texte", "Translate images and text")) } catch (e: Exception) { lent.remove(m.id); throw e }
         }
         return "/reserve/${m.id}"
     }
 
     companion object {
+        @Volatile private var instance: Translator? = null
+
+        /** Un seul moteur pour toute l'appli : l'image, la feuille des autres applis et l'écran de texte. */
+        fun get(ctx: Context): Translator = instance ?: synchronized(this) { instance ?: Translator(ctx).also { instance = it } }
+
         /** Les modèles de src→tgt : un, ou deux par l'anglais. Vide si la paire n'existe pas. */
         fun route(models: Set<String>, src: String, tgt: String): List<String> {
             val r = when {
