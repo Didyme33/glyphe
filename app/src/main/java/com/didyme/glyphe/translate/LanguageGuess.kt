@@ -1,5 +1,7 @@
 package com.didyme.glyphe.translate
 
+import com.didyme.glyphe.text.Cjk
+
 /**
  * Devine la langue d'un texte lu sur une image, sans modèle : mots outils les plus fréquents de
  * chaque langue, plus quelques lettres qui n'appartiennent qu'à une ou deux d'entre elles.
@@ -38,6 +40,7 @@ object LanguageGuess {
      * départage les cas douteux.
      */
     fun guess(text: String, hint: String? = null): String? {
+        if (Cjk.isChinese(text)) return "zh"
         val score = HashMap<String, Float>()
         val tokens = text.lowercase().split(Regex("[^\\p{L}']+")).flatMap { it.split('\'', '’') }.filter { it.isNotEmpty() }
         for (t in tokens) {
@@ -52,7 +55,7 @@ object LanguageGuess {
     }
 
     /** Le texte contient-il quelque chose à traduire (des lettres, pas seulement des chiffres et signes) ? */
-    fun hasWords(text: String) = text.count { it.isLetter() } >= 2
+    fun hasWords(text: String) = text.count { it.isLetter() } >= 2 || text.any(Cjk::isHan)
 
     private fun String.words() = split(' ').filter { it.isNotEmpty() }.toSet()
 }

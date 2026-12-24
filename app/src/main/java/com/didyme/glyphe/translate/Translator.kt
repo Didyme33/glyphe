@@ -2,6 +2,7 @@ package com.didyme.glyphe.translate
 
 import android.content.Context
 import com.didyme.glyphe.models.Catalog
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.models.ModelSpec
 import com.didyme.glyphe.models.Models
 import com.didyme.reserve.client.Reserve
@@ -70,7 +71,8 @@ class Translator private constructor(context: Context) {
         var k = 0
         val out = flat.mapIndexed { i, s -> if (keep[i]) done[k++].let { if (caps[i]) it.uppercase() else it } else s }
         var at = 0
-        split.map { parts -> out.subList(at, at + parts.size).also { at += parts.size }.filter { it.isNotEmpty() }.joinToString(" ") }
+        split.map { parts -> out.subList(at, at + parts.size).also { at += parts.size }.filter { it.isNotEmpty() }.fold("", Cjk::join) }
+            .let { all -> if (tgt == "zh") all.map(Cjk::punctuate) else all }
     }
 
     /** Un modèle a changé (téléchargé, réinstallé ou supprimé) : on rechargera, et on empruntera de nouveau. */
@@ -86,7 +88,7 @@ class Translator private constructor(context: Context) {
         val dir = lend(m)
         Bergamot.nativeLoad("""
             models: [$dir/${m.path("model")}]
-            vocabs: [$dir/${m.path("vocab")}, $dir/${m.path("vocab")}]
+            vocabs: [$dir/${m.path("vocab")}, $dir/${m.files["vocab-target"] ?: m.path("vocab")}]
             shortlist: [$dir/${m.path("shortlist")}, false]
             beam-size: 1
             normalize: 1.0
@@ -149,7 +151,10 @@ class Translator private constructor(context: Context) {
             for (i in text.indices) {
                 val c = text[i]
                 sb.append(c)
-                if ((c == '.' || c == '!' || c == '?' || c == '\n') && (i + 1 >= text.length || text[i + 1].isWhitespace())) {
+                val next = text.getOrNull(i + 1)
+                // La ponctuation chinoise n'est pas suivie d'une espace ; un guillemet fermant reste avec sa phrase.
+                val wide = c in "。！？" || c in "”」』）" && text.getOrNull(i - 1)?.let { it in "。！？" } == true
+                if (if (wide) next == null || next !in "。！？”」』）" else c in ".!?\n" && (next == null || next.isWhitespace())) {
                     out += sb.toString(); sb.clear()
                 }
             }

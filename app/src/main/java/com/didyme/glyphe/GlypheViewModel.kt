@@ -16,6 +16,7 @@ import com.didyme.glyphe.ocr.MlKitEngine
 import com.didyme.glyphe.ocr.OcrEngine
 import com.didyme.glyphe.ocr.OcrRun
 import com.didyme.glyphe.ocr.paddle.PaddleEngine
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.text.Selection
 import com.didyme.glyphe.text.TextLayout
 import com.didyme.glyphe.translate.Ink
@@ -42,7 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Reader, Engine, Text }
+enum class Screen { Home, Reader, Engine, Text, Live }
 
 /** L'image ouverte. [run] est `null` tant que la lecture n'est pas finie. */
 data class Doc(
@@ -132,6 +133,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     val engines: List<OcrEngine> = listOf(
         MlKitEngine(),
         PaddleEngine(app),
+        PaddleEngine(app, chinese = true),
     )
 
     private val _state = MutableStateFlow(
@@ -167,6 +169,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load(decode: suspend (Application) -> Doc) {
         job?.cancel()
+        forced = null
         _state.update { it.copy(screen = Screen.Reader, doc = null, sheetTr = null, imageTr = null) }
         trJob?.cancel()
         job = viewModelScope.launch {
@@ -183,7 +186,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun recognize(doc: Doc) {
         val next = try {
-            val run = engine.recognize(doc.bitmap)
+            val run = read(doc.bitmap)
             val title = titleOf(run)
             withContext(Dispatchers.IO) { store.update(doc.recentId, title, run.layout.words.size) }
             doc.copy(run = run, title = title, error = null)
@@ -193,12 +196,26 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> if (s.doc?.recentId == doc.recentId) s.copy(doc = next, recents = store.list()) else s }
     }
 
+    /** La langue choisie pour l'image ouverte impose parfois un autre moteur que celui des réglages. */
+    private var forced: OcrEngine? = null
+
+    private suspend fun read(bmp: Bitmap): OcrRun {
+        forced?.let { return it.recognize(bmp) }
+        val run = engine.recognize(bmp)
+        if (engine.id == PaddleEngine.CHINESE) return run
+        // Aucun mot connu : c'est peut-être du chinois, que les moteurs latins lisent de travers.
+        val text = run.layout.text(true)
+        if (LanguageGuess.guess(text) != null || text.count { it.isLetter() } > 400) return run
+        val zh = engines.first { it.id == PaddleEngine.CHINESE }.recognize(bmp)
+        return if (Cjk.isChinese(zh.layout.text(true))) zh else run
+    }
+
     /** Le début de la première ligne : c'est ce qu'on reconnaît d'un coup d'œil dans les récents. */
     private fun titleOf(run: OcrRun): String {
         val l = run.layout
         if (l.isEmpty) return L("Sans texte", "No text")
         val first = l.lines.first()
-        val t = (first.firstWord..first.lastWord).joinToString(" ") { l.words[it].text }
+        val t = (first.firstWord..first.lastWord).fold("") { a, i -> Cjk.join(a, l.words[i].text) }
         return if (t.length <= 28) t else t.take(27).trimEnd() + "…"
     }
 
@@ -213,6 +230,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     fun selectEngine(id: String) {
         if (id == _state.value.engineId) return
         settings.engineId = id
+        forced = null
         _state.update { it.copy(engineId = id) }
         if (_state.value.doc != null) rerun()
     }
@@ -414,6 +432,17 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         settings.target = tgt
         _state.update { it.copy(target = tgt) }
         val cur = (if (sheet) _state.value.sheetTr else _state.value.imageTr) ?: return
+        val doc = _state.value.doc
+        val zh = engines.first { it.id == PaddleEngine.CHINESE }
+        val read = doc?.run?.engineId
+        // L'image a été lue avec l'autre alphabet : on la relit, et la sélection ne vaut plus rien.
+        if (doc != null && read != null && src != null && src != "en" && (src == "zh") != (read == zh.id)) {
+            forced = if (src == "zh") zh else engine.takeIf { it.id != zh.id } ?: engines.first()
+            job?.cancel(); trJob?.cancel(); sheetJob?.cancel()
+            _state.update { it.copy(doc = doc.copy(run = null), sheetTr = null, imageTr = null, showTranslation = true) }
+            job = viewModelScope.launch { recognize(doc); startTr(false, null, src, tgt) }
+            return
+        }
         startTr(sheet, cur.sel, src, tgt)
     }
 
@@ -444,6 +473,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         val langs = passages.map { p ->
             when {
                 !LanguageGuess.hasWords(p.source) -> null
+                // Dans une page en chinois, une étiquette en lettres latines est un nom, ou déjà lisible.
+                dominant == "zh" && !Cjk.isChinese(p.source) -> LanguageGuess.guess(p.source)
                 src != null -> src
                 else -> LanguageGuess.guess(p.source, hints.getOrNull(p.block)) ?: dominant
             }?.takeIf { it != tgt }
@@ -451,7 +482,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         val source = passages.joinToString("\n\n") { it.source }
         val wantGemma = sheet && sheetGemma
         // Gemma pour la sélection, sauf texte trop long pour son contexte.
-        val useGemma = wantGemma && source.length <= GemmaTranslator.MAX_CHARS && langs.any { it != null }
+        val useGemma = wantGemma && GemmaTranslator.fits(source) && langs.any { it != null }
         val base = Tr(sel, dominant, tgt, src == null, source = source, passages = passages.size,
             engine = if (useGemma) "Gemma" else "Bergamot", canGemma = sheet, gemma = wantGemma)
         fun put(t: Tr) = _state.update { s ->

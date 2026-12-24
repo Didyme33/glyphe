@@ -42,4 +42,16 @@ class BlocksTest {
         val lines = listOf(l("un", 0f, 0f), l("deux", 0f, 21f), l("trois", 0f, 52f), l("quatre", 0f, 73f))
         assertEquals("un / deux | trois / quatre", read(lines))
     }
+
+    /** Cadres relevés sur un écran de Chrome en chinois : un paragraphe aéré, puis un titre et sa légende. */
+    @Test fun `sur un écran, un paragraphe se tient et une légende se détache`() {
+        fun l(t: String, x1: Float, y0: Float, y1: Float) = listOf(t to Quad.ofRect(40f, y0, x1, y1))
+        val p = listOf(l("广告主题有助于网站向您展示相关广告，同时保护您的浏览", 1010f, 792f, 837f), l("记录和身份信息。Chrome会根据您近期的浏览活动来记录您", 1035f, 854f, 900f),
+            l("感兴趣的主题。之后，您访问的网站可请求Chrome提供相", 1005f, 915f, 967f), l("关主题，以便向您展示个性化广告。", 635f, 976f, 1033f))
+        assertEquals(1, Blocks.group(p, screen = true).size)
+        val row = listOf(l("已保存的网络", 310f, 100f, 160f), l("自动连接已停用", 295f, 166f, 212f))
+        assertEquals(2, Blocks.group(row, screen = true).size)
+        val price = listOf(l("个人吃。", 180f, 1330f, 1380f), l("¥28", 160f, 1405f, 1460f))
+        assertEquals(2, Blocks.group(price, screen = true).size)
+    }
 }

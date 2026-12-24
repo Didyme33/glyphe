@@ -16,7 +16,8 @@ from onnx import helper, numpy_helper, shape_inference
 src, dst, *modes = sys.argv[1:]
 m0 = onnx.load(src)
 # Formes fixes (celles de l'application) pour que l'inférence connaisse chaque étendue spatiale.
-fixed = [1, 3, 48, 640] if "rec" in src else [1, 3, 960, 960]
+width = next((d.dim_value for i in m0.graph.input for d in [i.type.tensor_type.shape.dim[3]]), 0) or 640
+fixed = [1, 3, 48, width] if "rec" in src else [1, 3, 960, 960]
 for d, v in zip(m0.graph.input[0].type.tensor_type.shape.dim, fixed):
     d.ClearField("dim_param"); d.dim_value = v
 m = shape_inference.infer_shapes(m0)
@@ -75,7 +76,7 @@ onnx.save(m, dst)
 print(n, "nœuds réécrits")
 
 import onnxruntime as ort
-shape = [1, 3, 48, 640] if "rec" in src else [1, 3, 960, 960]
+shape = [1, 3, 48, width] if "rec" in src else [1, 3, 960, 960]
 x = np.random.default_rng(0).standard_normal(shape).astype(np.float32)
 r0 = ort.InferenceSession(src).run(None, {"x": x})[0]
 r1 = ort.InferenceSession(dst).run(None, {"x": x})[0]

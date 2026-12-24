@@ -1,11 +1,12 @@
 package com.didyme.glyphe.translate
 
 import android.content.res.AssetManager
+import com.didyme.glyphe.text.Cjk
 import kotlin.math.ln
 
 /**
  * Reconnaît la langue d'un texte entier (sélection d'une autre appli, texte écrit ou collé), parmi
- * les 12 langues de la traduction. Même méthode et mêmes profils que Verbatim : classifieur bayésien
+ * les 13 langues de la traduction. Le chinois se reconnaît à son écriture ; pour les autres, même méthode et mêmes profils que Verbatim : classifieur bayésien
  * naïf sur les n-grammes de lettres (1 à 3), 3000 par langue, comptés sur les phrases d'entraînement
  * de FLEURS (`assets/langid.txt`). Il distingue le russe de l'ukrainien et le slovaque du tchèque,
  * ce que les mots outils de [LanguageGuess] (pour les images, en alphabet latin) ne font pas.
@@ -36,6 +37,7 @@ class TextLanguage(profiles: String) {
     fun guess(text: String): String? {
         // Une longue sélection n'a pas besoin d'être lue en entier.
         val t = text.take(4000)
+        if (Cjk.isChinese(t)) return "zh"
         val scores = scores(t)
         val best = scores.maxByOrNull { it.value } ?: return null
         val second = scores.filterKeys { it != best.key }.values.maxOrNull() ?: return best.key
@@ -70,10 +72,11 @@ class TextLanguage(profiles: String) {
         }
 
         /**
-         * Le texte est-il dans une écriture qu'on sait traduire (latine ou cyrillique) ? Le chinois,
+         * Le texte est-il dans une écriture qu'on sait traduire (latine, cyrillique ou chinoise) ? Le japonais,
          * l'arabe, le grec… ne le sont pas : mieux vaut le dire que de deviner n'importe quoi.
          */
         fun readable(text: String): Boolean {
+            if (Cjk.isChinese(text)) return true
             var known = 0
             var other = 0
             for (c in text) if (c.isLetter()) when (Character.UnicodeScript.of(c.code)) {

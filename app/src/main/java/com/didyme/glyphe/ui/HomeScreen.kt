@@ -12,7 +12,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -75,6 +78,8 @@ fun HomeScreen(
     onDeleteRecent: (String) -> Unit,
     onEngine: () -> Unit,
     onText: () -> Unit,
+    /** `null` : ce téléphone ne sait pas partager une seule appli (avant Android 14). */
+    onLive: (() -> Unit)?,
 ) {
     var confirmDelete by remember { mutableStateOf<Recent?>(null) }
 
@@ -105,7 +110,7 @@ fun HomeScreen(
             Modifier.clip(RoundedCornerShape(28.dp)).background(G.Surf).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Illustration(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp)))
+            Illustration(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(18.dp)))
             PrimaryButton(L("Ouvrir une image", "Open an image"), onPick, Modifier.fillMaxWidth(), icon = Ic.Image)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(L("Photo", "Camera"), onCamera, Modifier.weight(1f), icon = Ic.Camera)
@@ -113,7 +118,13 @@ fun HomeScreen(
             }
         }
 
-        TextCard(onText)
+        // En texte agrandi, l'une sous l'autre : côte à côte, les mots seraient coupés.
+        val tiles: @Composable (Modifier) -> Unit = { m ->
+            EntryTile(L("Du texte", "Some text"), L("Écrire ou coller", "Type or paste"), Ic.Translate, onText, m)
+            if (onLive != null) EntryTile(L("Un écran", "A screen"), L("Une autre appli, en direct", "Another app, live"), Ic.Screen, onLive, m)
+        }
+        if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { tiles(Modifier.fillMaxWidth()) }
+        else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { tiles(Modifier.weight(1f).fillMaxHeight()) }
 
         if (recents.isNotEmpty()) {
             SectionLabel(L("Récents", "Recent"))
@@ -152,6 +163,21 @@ fun HomeScreen(
             confirmButton = { TextButton({ onDeleteRecent(r.id); confirmDelete = null }) { Text(L("Retirer", "Remove"), style = T.Label.copy(color = G.Accent)) } },
             dismissButton = { TextButton({ confirmDelete = null }) { Text(L("Annuler", "Cancel"), style = T.Label) } },
         )
+    }
+}
+
+/** Traduire autre chose qu'une image : du texte, ou l'écran d'une appli. */
+@Composable
+private fun EntryTile(title: String, note: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(22.dp)).background(G.Surf).tap(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, null, tint = G.Accent, modifier = Modifier.size(26.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = T.Strong)
+            Text(note, style = T.Small)
+        }
     }
 }
 

@@ -124,7 +124,7 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
                 val to = (tgt ?: from?.let(direction::target) ?: settings.target)
                     // « Deviner » vers le français, et le texte est déjà en français.
                     .let { if (it == from) direction.target(from) else it }
-                val useGemma = wantGemma && text.length <= GemmaTranslator.MAX_CHARS
+                val useGemma = wantGemma && GemmaTranslator.fits(text)
                 val b = Tr(null, from ?: "", to, src == null, source = text.trim(), engine = if (useGemma) "Gemma" else "Bergamot", canGemma = true, gemma = wantGemma)
                 base = b
                 if (from == null) { put(b.copy(status = TrStatus.Unknown)); return@launch }

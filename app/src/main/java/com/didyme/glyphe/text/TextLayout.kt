@@ -102,7 +102,7 @@ class TextLayout(
     /**
      * Le texte de la sélection, prêt à coller.
      *
-     * - mots d'une même ligne : une espace ;
+     * - mots d'une même ligne : une espace (aucune entre deux caractères chinois) ;
      * - changement de ligne dans un bloc : un retour à la ligne, ou une espace si
      *   [joinLines] — la page imprimée coupe les phrases, pas le lecteur. Un mot coupé
      *   en fin de ligne (« dor- / mant ») est alors recollé ;
@@ -115,9 +115,9 @@ class TextLayout(
             if (i > sel.start) {
                 val prev = words[i - 1]
                 when {
-                    prev.line == w.line -> sb.append(' ')
+                    prev.line == w.line -> if (!Cjk.glued(prev.text, w.text)) sb.append(' ')
                     prev.block == w.block && joinLines ->
-                        if (isHyphenBreak(prev.text, w.text)) sb.setLength(sb.length - 1) else sb.append(' ')
+                        if (isHyphenBreak(prev.text, w.text)) sb.setLength(sb.length - 1) else if (!Cjk.glued(prev.text, w.text)) sb.append(' ')
                     prev.block == w.block -> sb.append('\n')
                     joinLines -> sb.append("\n\n")
                     else -> sb.append('\n')

@@ -1,5 +1,6 @@
 package com.didyme.glyphe.translate
 
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.text.Quad
 import com.didyme.glyphe.text.Selection
 import com.didyme.glyphe.text.TextLayout
@@ -60,7 +61,7 @@ object Overlay {
         for (w in words) {
             while (true) {
                 if (k >= caps.size) return null
-                val next = if (out[k].isEmpty()) w else out[k] + " " + w
+                val next = Cjk.join(out[k], w)
                 if (measure(next) <= caps[k]) { out[k] = next; break }
                 if (out[k].isEmpty()) return null // un seul mot trop large pour la ligne
                 k++
@@ -75,10 +76,10 @@ object Overlay {
      * que de déborder sur la dernière ligne. Un mot n'est jamais coupé.
      */
     fun distribute(p: Passage, translation: String): List<OverlayLine> {
-        val words = translation.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = Cjk.tokens(translation)
         val n = p.lines.size
         if (n == 0) return emptyList()
-        if (n == 1 || words.isEmpty()) return p.lines.mapIndexed { k, q -> OverlayLine(q, if (k == 0) words.joinToString(" ") else "") }
+        if (n == 1 || words.isEmpty()) return p.lines.mapIndexed { k, q -> OverlayLine(q, if (k == 0) words.fold("", Cjk::join) else "") }
 
         val cap = p.lineChars.map { it.coerceAtLeast(1).toFloat() }
         val totalCap = cap.sum()
@@ -100,6 +101,6 @@ object Overlay {
             per[line] += w
             pos += w.length + 1
         }
-        return p.lines.mapIndexed { k, q -> OverlayLine(q, per[k].joinToString(" ")) }
+        return p.lines.mapIndexed { k, q -> OverlayLine(q, per[k].fold("", Cjk::join)) }
     }
 }

@@ -74,6 +74,8 @@ class TrActions(
     val setGemma: (Boolean) -> Unit = {},
     /** Les langues de départ proposées : celles qu'on sait lire sur une image, ou toutes pour un texte. */
     val sources: List<String> = Languages.READABLE,
+    /** « Deviner » est-il proposé ? */
+    val detect: Boolean = true,
     /** Pourquoi Glyphe demande un modèle (montré par Réserve). */
     val purpose: (Tr) -> String = { L("Pour traduire ${Languages.pair(it.src, it.tgt)} le texte des images", "To translate image text ${Languages.pair(it.src, it.tgt)}") },
     /** Sous le choix des langues. */
@@ -136,7 +138,7 @@ fun TrNotice(tr: Tr, actions: TrActions, compact: Boolean = false) {
             style = T.Small,
         )
         TrStatus.Unknown -> Text(
-            L("Glyphe ne sait pas encore traduire cette écriture : seulement les alphabets latin et cyrillique.", "Glyphe can’t translate this script yet: only the Latin and Cyrillic alphabets."),
+            L("Glyphe ne sait pas encore traduire cette écriture : seulement les alphabets latin et cyrillique, et le chinois.", "Glyphe can’t translate this script yet: only the Latin and Cyrillic alphabets, and Chinese."),
             style = T.Small,
         )
         TrStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,7 +275,7 @@ fun LanguagePicker(tr: Tr, actions: TrActions, modifier: Modifier = Modifier, on
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel(L("Depuis", "From"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(L("Deviner", "Detect"), null, tr.srcAuto) { actions.languages(null, tr.tgt); onDone() }
+            if (actions.detect) Pill(L("Deviner", "Detect"), null, tr.srcAuto) { actions.languages(null, tr.tgt); onDone() }
             for (c in actions.sources) Pill(Languages.name(c), null, !tr.srcAuto && tr.src == c) {
                 actions.languages(c, if (c == tr.tgt) (if (c == "fr") "en" else "fr") else tr.tgt); onDone()
             }

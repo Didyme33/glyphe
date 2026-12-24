@@ -5,6 +5,7 @@
   <img src="docs/captures/selection.png" width="200" alt="Un paragraphe sélectionné du doigt sur la photo d'une page">
   <img src="docs/captures/traduction.png" width="200" alt="La sélection traduite en anglais par Bergamot, hors ligne">
   <img src="docs/captures/sur-image.png" width="200" alt="La traduction posée sur l'image, à la place du texte d'origine">
+  <img src="docs/captures/ecran.png" width="200" alt="Une appli chinoise traduite en direct : la traduction prend la place de son texte">
 </p>
 
 [English](#english) · [Français](#français)
@@ -16,7 +17,8 @@
 Glyphe recognizes the text in a photo or a screenshot and makes it selectable **right on the
 image**, like Live Text on iPhone: long-press a word, drag the handles, copy. It also
 **translates** it, in a sheet or **laid over the image in place of the original**, like Google
-Lens. It adds **Translate** to the text selection menu of your other apps as well. Everything happens on the phone: the version with Réserve **does not even have the Internet
+Lens. It adds **Translate** to the text selection menu of your other apps, and can translate **a
+whole app live**, such as an app that only exists in Chinese. Everything happens on the phone: the version with Réserve **does not even have the Internet
 permission**, and the standalone version only uses it to download its translation models.
 
 > A personal app, not published on any store.
@@ -58,6 +60,7 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
 | 🌐 **Translate the selection** | *Translate* in the selection menu: the translation is laid on the image at once. *Translated text*, at the bottom, opens the sheet: the text to copy or share, and the choice between Bergamot and Gemma. |
 | 🖼️ **Translate the image** | The *Translate* tile: each block written in another language is covered by its translation, in the paper and ink colors of the image; *Original* to compare. Blocks already in the target language, prices and names stay as they are. |
 | 💬 **Translate in your other apps** | Select some text in a web page or a message, then *Translate* (sometimes behind *⋮*): the translation opens over the page. In a field you can edit, *Replace* puts it in place of your text. An app without this menu can share its text to Glyphe. |
+| 📱 **Translate a screen, live** | Choose an app: its text is replaced by the translation, right in place, and you keep using the app as usual. A floating button shows the original, changes the languages or stops. Bergamot translates at once; if Gemma is installed, it refines the text when the screen is still. Requires Android 14. |
 | ✍️ **Translate text** | From the home screen: type or paste, the translation follows as you type; one button swaps the languages. |
 | 📄 **Extracted text** | The full text in a sheet, to copy or share. |
 | 🕘 **Recent** | The last images read, reopened in one tap. |
@@ -65,8 +68,9 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
 | 🇬🇧🇫🇷 **English or French** | The interface is in French on a phone set to French, in English otherwise; either can be forced in the settings. The translation's target language follows the interface until you pick one. |
 
 Two reading engines: **ML Kit v2** (default, fast) and **PaddleOCR** PP-OCRv5 (the most accurate).
-Translation uses [Bergamot](https://browser.mt/) (the engine of Firefox Translations): 12
-languages (FR EN ES DE IT PT NL PL CS SK UK RU; on images, Ukrainian and Russian can only be
+Chinese is read by PaddleOCR, on its own.
+Translation uses [Bergamot](https://browser.mt/) (the engine of Firefox Translations): 13
+languages (FR EN ES DE IT PT NL PL CS SK UK RU ZH; on images, Ukrainian and Russian can only be
 target languages), source language guessed. **Gemma 4
 E2B** can translate the selection more naturally.
 
@@ -74,6 +78,10 @@ E2B** can translate the selection more naturally.
 
 - **Nothing leaves the phone**: not the images, not their text, not the translations.
 - Text selected in another app, typed or pasted is **never kept**: it is gone once the screen is closed.
+- **Translating a screen** needs two authorizations from Android: sharing the image of the app, asked
+  every time, and displaying over other apps. The images are read in memory, then forgotten: no
+  recording, no file. Apps that block captures, such as banks, cannot be translated,
+  nor can Android's own settings, which hide such windows.
 - Version with Réserve: **no Internet permission**. It is removed from the merged manifest, and
   the *Settings* screen checks it at runtime.
 - The reading models are **bundled in the APK**: nothing to download.
@@ -92,7 +100,7 @@ The technical documentation below (engines, translation, architecture, build) is
 
 **Lire le texte d'une image, le sélectionner du doigt et le traduire — hors ligne, sur Android.**
 
-Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Il le **traduit** aussi, dans une feuille ou **posé sur l'image à la place de l'original**, comme Google Lens. Il ajoute aussi **Traduire** au menu de sélection de vos autres applis. Tout se passe sur le téléphone : la version avec Réserve **n'a même pas la permission Internet**, et la version autonome ne s'en sert que pour télécharger ses modèles de traduction.
+Glyphe reconnaît le texte d'une photo ou d'une capture et le rend sélectionnable **directement sur l'image**, comme Live Text sur iPhone : un appui long sur un mot, on étire les poignées, on copie. Il le **traduit** aussi, dans une feuille ou **posé sur l'image à la place de l'original**, comme Google Lens. Il ajoute aussi **Traduire** au menu de sélection de vos autres applis, et peut traduire **toute une appli en direct**, par exemple une appli qui n'existe qu'en chinois. Tout se passe sur le téléphone : la version avec Réserve **n'a même pas la permission Internet**, et la version autonome ne s'en sert que pour télécharger ses modèles de traduction.
 
 > Application personnelle, non publiée sur un store.
 
@@ -135,6 +143,7 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 | 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager, et le choix entre Bergamot et Gemma. |
 | 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 💬 **Traduire dans vos autres applis** | Sélectionnez du texte dans une page web ou un message, puis *Traduire* (parfois derrière *⋮*) : la traduction s'ouvre par-dessus la page. Dans un champ modifiable, *Remplacer* la met à la place de votre texte. Une appli sans ce menu peut partager son texte vers Glyphe. |
+| 📱 **Traduire un écran en direct** | Choisissez une appli : la traduction prend la place de son texte, et l'appli s'utilise comme d'habitude. Un bouton flottant montre l'original, change les langues ou arrête. Bergamot traduit tout de suite ; si Gemma est installé, il affine quand l'écran s'arrête. À partir d'Android 14. |
 | ✍️ **Traduire du texte** | Depuis l'accueil : écrire ou coller, la traduction suit la frappe ; un bouton inverse les langues. |
 | 📄 **Texte extrait** | Le texte complet dans une feuille, à copier ou partager. |
 | 🕘 **Récents** | Les dernières images lues, rouvertes en un geste. |
@@ -149,6 +158,7 @@ Interface sombre, un seul accent : le jaune surligneur.
 
 - **Rien ne sort du téléphone** : ni les images, ni leur texte, ni les traductions.
 - Un texte sélectionné dans une autre appli, écrit ou collé **n'est jamais gardé** : il disparaît quand on ferme l'écran.
+- **Traduire un écran** demande deux autorisations à Android : le partage de l'image de l'appli, redemandé à chaque fois, et l'affichage par-dessus les autres applis. Les images sont lues en mémoire puis oubliées : ni enregistrement, ni fichier. Les applis qui interdisent les captures, comme les banques, ne peuvent pas être traduites, ni les réglages d'Android, qui masquent ce genre de fenêtre.
 - Version avec Réserve : **aucune permission Internet**. Elle est retirée du manifeste fusionné, et l'écran *Réglages* le vérifie à l'exécution.
 - Les modèles de lecture sont **embarqués dans l'APK** : rien à télécharger, rien qui sorte du téléphone.
 - Version avec Réserve : les modèles de traduction sont **empruntés à [Réserve](https://github.com/Didyme33/reserve)**, l'app de la famille qui seule télécharge (les mêmes que Touche et Verbatim, jamais en double). Réserve prête les fichiers en lecture seule ; Glyphe n'a pas la permission Internet.
@@ -156,28 +166,30 @@ Interface sombre, un seul accent : le jaune surligneur.
 
 ---
 
-## Deux moteurs interchangeables
+## Moteurs de lecture
 
 | Moteur | Technique | Points forts |
 |---|---|---|
 | **ML Kit v2** (par défaut) | Modèle latin embarqué de Google (`text-recognition` 16.0.1) | Rapide, rend des mots positionnés |
 | **PaddleOCR** | PP-OCRv5 mobile : détection DBNet + reconnaissance latine (32 langues), en float32 sur [LiteRT](https://ai.google.dev/edge/litert) + XNNPack, 4 cœurs | Le plus précis : **99 mots sur 99**, 0,76 % d'erreur de caractères sur la page de test (ML Kit : 98 sur 99) |
+| **PaddleOCR chinois** | Même détection, reconnaissance PP-OCRv5 mobile chinois et anglais (18 383 caractères), en float16 | 1 faute sur 334 caractères dans six écrans des Réglages d'Android en chinois (ML Kit chinois : 13) |
 
 PaddleOCR ne rend que des lignes : Glyphe **déduit le cadre de chaque mot des pas de temps du décodage CTC**, pour que la sélection au doigt fonctionne aussi bien qu'avec ML Kit.
 
-L'alphabet latin couvre le français, l'anglais, l'allemand, le tchèque, le polonais, etc.
+L'alphabet latin couvre le français, l'anglais, l'allemand, le tchèque, le polonais, etc. Quand un moteur latin ne rend aucun mot connu, l'image est relue en chinois ; choisir *Chinois* comme langue de départ la fait relire aussi. Le modèle chinois contient deux graphes aux mêmes poids, 640 et 192 px de large : une étiquette de quelques caractères se lit trois fois plus vite dans le second.
 
 ---
 
 ## Traduction
 
-Même moteur et mêmes modèles que **Touche** : [Bergamot](https://browser.mt/) (le moteur de Firefox Translations), un modèle par sens X↔anglais, les autres paires passent par l'anglais. 12 langues (FR EN ES DE IT PT NL PL CS SK UK RU) ; sur une image, l'ukrainien et le russe ne sont possibles qu'à l'arrivée, car la lecture est latine.
+Même moteur et mêmes modèles que **Touche** : [Bergamot](https://browser.mt/) (le moteur de Firefox Translations), un modèle par sens X↔anglais, les autres paires passent par l'anglais. 13 langues (FR EN ES DE IT PT NL PL CS SK UK RU ZH) ; sur une image, l'ukrainien et le russe ne sont possibles qu'à l'arrivée, car la lecture est latine ou chinoise.
 
 - **Langue de départ devinée bloc par bloc** (mots outils et lettres propres à chaque langue, plus l'indice de ML Kit quand il y en a un) ; on peut la fixer. La langue d'arrivée est retenue ; un texte déjà dans cette langue part vers l'anglais.
 - **Texte d'une autre appli, écrit ou collé** : langue reconnue aux suites de lettres (`translate/TextLanguage.kt`, mêmes profils que Verbatim), 358 textes FLEURS sur 360, 293 sur 360 avec deux mots seulement. On lit dans sa langue ; ce qu'on écrit dans sa langue part vers l'anglais, ou vers la dernière langue choisie (`translate/Direction.kt`). Lignes, retraits et espaces sont rendus tels quels (`translate/TextParts.kt`).
 - **Menu de sélection** : `TranslateActivity` répond à `PROCESS_TEXT`. Chromium 124 annonçait « modifiable » à l'envers, d'où un *Remplacer* mal placé dans un vieux navigateur ; c'est corrigé dans Chromium depuis.
 - **Modèle manquant** : avec Réserve, un bouton ouvre sa feuille (« Glyphe demande un modèle ») ; en version autonome, *Télécharger* lance le téléchargement (progression, *Annuler*, reprise après une coupure, notification si on quitte l'appli). Dans les deux cas, la traduction repart seule dès que le modèle est là. Les modèles téléchargés se suppriment dans Réglages › Modèles de traduction.
 - **Sur l'image** : on traduit bloc par bloc (une phrase ne traverse pas deux colonnes), puis la traduction est **habillée mot à mot dans les lignes d'origine**, à la plus grande taille commune qui tient (jusqu'à 10 % de resserrement). Le papier est la médiane des couleurs autour de la ligne, l'encre celle des pixels qui s'en écartent le plus. Les titres en capitales sont traduits en minuscules puis remis en capitales (Bergamot les traduit mal tels quels).
+- **Un écran en direct** (`live/`) : `LiveService` reçoit l'image d'une seule appli (`MediaProjection`), `Motion` attend que ce qui a changé se calme, seules les lignes touchées sont relues, et `Layer` pose les traductions. Android ne laisse les touchers traverser un calque qu'à 80 % d'opacité au plus : le calque est calculé d'après l'image qu'il recouvre, `(voulu − 0,2 × dessous) / 0,8`, pour que l'original ne se voie pas au travers. C'est pourquoi un fond blanc devient gris clair sous une traduction. Partagé en entier, l'écran contiendrait la traduction elle-même : Glyphe reconnaît ce cas et s'arrête.
 - Bergamot tourne dans le processus de Glyphe, sur un seul fil ; la couche native `reserve_fs.c` (reprise de Touche) lui présente les fichiers prêtés sous `/reserve/<modèle>/…`.
 
 ---
@@ -197,6 +209,8 @@ app/src/main/java/com/didyme/glyphe/
 ├── translate/      Traduction : Languages, LanguageGuess et Overlay (passages, habillage,
 │                   Kotlin pur testé sur la JVM), Translator (Bergamot), GemmaTranslator,
 │                   Ink (couleurs prises sur l'image, peinture de la traduction)
+├── live/           Un écran en direct : LiveService (partage, lecture, traduction), Motion (ce qui
+│                   bouge), Layer (calque compensé), LiveWindows (calque, bouton, panneau)
 ├── models/         Catalogue, modèles téléchargés (files/models/<id>/, témoin .ok) ou prêtés
 │                   par Réserve, interface de la file de téléchargement
 ├── data/           Chargement d'image, récents, réglages
@@ -214,6 +228,8 @@ models-src/         Chaîne de préparation des modèles (Python)
 ├── proto.py        Prototype de référence ; le port Kotlin est testé contre ses sorties
 ├── surgery2.py     Réécritures ONNX exactes (HardSigmoid → Max/Min, MatMul → conv 1×1,
 │                   GlobalAveragePool → AveragePool) qui font passer le graphe sur XNNPack
+├── prep_zh.py      Reconnaissance chinoise : formes fixes, à 640 ou 192 px de large
+├── fusion.py       Réunit les deux largeurs dans un seul .tflite, poids partagés
 ├── paddle/         Modèle de détection d'origine
 └── samples/        Page de test (Proust) et son texte attendu
 ```

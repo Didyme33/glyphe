@@ -3,6 +3,7 @@ package com.didyme.glyphe.translate
 import android.content.Context
 import android.util.Log
 import com.didyme.glyphe.models.Catalog
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.models.ModelSpec
 import com.didyme.glyphe.models.Models
 import com.didyme.reserve.client.Reserve
@@ -54,15 +55,31 @@ class GemmaTranslator private constructor(context: Context) {
      * [photo] : le texte a été lu sur une image, avec ses coupures de lignes.
      * Annuler la coroutine arrête Gemma.
      */
-    suspend fun translate(text: String, src: String, tgt: String, photo: Boolean = true, onText: (String) -> Unit): String {
+    suspend fun translate(text: String, src: String, tgt: String, photo: Boolean = true, onText: (String) -> Unit): String =
+        ask(if (photo) SYSTEM else SYSTEM.replace("un texte lu sur une photo", "un texte"), prompt(text, src, tgt, photo), Cjk.weight(text) / 2 + 200, onText)
+
+    /**
+     * Traduit les textes d'un écran d'appli, dans l'ordre ; [onLine] reçoit chacun dès qu'il est écrit.
+     * Une ligne que Gemma oublie ou numérote mal n'est pas rendue : la traduction de Bergamot reste.
+     */
+    suspend fun translateLines(lines: List<String>, src: String, tgt: String, onLine: (Int, String) -> Unit) {
+        val seen = HashSet<Int>()
+        fun take(all: String, complete: Boolean) {
+            for ((i, t) in numbered(if (complete) all else all.substringBeforeLast('\n', ""))) if (i in lines.indices && seen.add(i)) onLine(i, t)
+        }
+        val out = ask(SCREEN, screenPrompt(lines, src, tgt), lines.sumOf(Cjk::weight) + 12 * lines.size + 100) { take(it, false) }
+        take(out, true)
+    }
+
+    private suspend fun ask(system: String, prompt: String, maxTokens: Int, onText: (String) -> Unit): String {
         val job = coroutineContext[Job]
         return withContext(thread) {
             idle?.cancel(false)
             val e = prepare()
             val config = ConversationConfig(
-                systemInstruction = Contents.of(if (photo) SYSTEM else SYSTEM.replace("un texte lu sur une photo", "un texte")),
+                systemInstruction = Contents.of(system),
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3, seed = 1234),
-                maxOutputToken = (text.length / 2 + 200).coerceAtMost(CONTEXT / 2),
+                maxOutputToken = maxTokens.coerceAtMost(CONTEXT / 2),
             )
             val out = e.createConversation(config).use { conv ->
                 current = conv
@@ -70,7 +87,7 @@ class GemmaTranslator private constructor(context: Context) {
                 val sb = StringBuilder()
                 val done = CountDownLatch(1)
                 var failure: Throwable? = null
-                conv.sendMessageAsync(prompt(text, src, tgt, photo), object : MessageCallback {
+                conv.sendMessageAsync(prompt, object : MessageCallback {
                     override fun onMessage(message: Message) { sb.append(message.toString()); onText(clean(sb.toString())) }
                     override fun onDone() { done.countDown() }
                     override fun onError(throwable: Throwable) { failure = throwable; done.countDown() }
@@ -123,6 +140,8 @@ class GemmaTranslator private constructor(context: Context) {
         /** Au-delà, le texte ne tient pas avec sa traduction : Bergamot s'en charge. */
         const val MAX_CHARS = 2400
 
+        fun fits(text: String) = Cjk.weight(text) <= MAX_CHARS
+
         private val SYSTEM = """
             Tu es un traducteur. On te donne un texte lu sur une photo, et la langue dans laquelle le traduire.
             Réponds uniquement par la traduction : pas de guillemets, pas de titre, pas de commentaire, pas d'explication.
@@ -130,8 +149,25 @@ class GemmaTranslator private constructor(context: Context) {
             Garde les noms propres, les chiffres, les prix, les dates et les liens exacts. Garde les paragraphes.
         """.trimIndent()
 
+        private val SCREEN = """
+            Tu traduis les textes affichés par une application de téléphone : boutons, titres, menus, messages.
+            On te donne des lignes numérotées. Réponds par les mêmes lignes, avec les mêmes numéros, traduites, et rien d'autre.
+            Sois court, comme dans une vraie application. Garde les noms propres, les chiffres, les prix et les dates exacts.
+        """.trimIndent()
+
+        private fun screenPrompt(lines: List<String>, src: String, tgt: String) =
+            "Traduis en ${Languages.nameFr(tgt).lowercase()}${if (tgt == "zh") " simplifié" else ""} (l'application est en ${Languages.nameFr(src).lowercase()}).\n\n" +
+                lines.mapIndexed { i, s -> "${i + 1}. ${s.replace('\n', ' ')}" }.joinToString("\n")
+
+        private val NUMBERED = Regex("""^\s*(\d{1,3})\s*[.)、．]\s*(\S.*)$""")
+
+        /** Les lignes numérotées de [out], à partir de 0. */
+        fun numbered(out: String): List<Pair<Int, String>> = out.lines().mapNotNull { l ->
+            NUMBERED.find(l)?.let { it.groupValues[1].toInt() - 1 to it.groupValues[2].trim() }
+        }
+
         fun prompt(text: String, src: String, tgt: String, photo: Boolean = true) =
-            "Traduis ce texte en ${Languages.nameFr(tgt).lowercase()} (il est sans doute en ${Languages.nameFr(src).lowercase()}). " +
+            "Traduis ce texte en ${Languages.nameFr(tgt).lowercase()}${if (tgt == "zh") " simplifié" else ""} (il est sans doute en ${Languages.nameFr(src).lowercase()}). " +
                 (if (photo) "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la." else "") + "\n\nTexte :\n$text"
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */

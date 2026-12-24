@@ -2,8 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Ajoutées par LiteRT 2.x pour la livraison de modèles par le Play Store (exclue) : inutiles ici. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <!-- Ajoutée par LiteRT 2.x pour la livraison de modèles par le Play Store (exclue) : inutile ici. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <!--

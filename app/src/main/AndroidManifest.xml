@@ -18,6 +18,12 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
 
+    <!-- « Traduire un écran » : Android prête l'image d'une appli, avec l'accord de l'utilisateur à
+         chaque fois, et la traduction se pose par-dessus. Rien n'est enregistré. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <queries>
         <package android:name="com.didyme.reserve" />
     </queries>
@@ -67,6 +73,11 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".live.LiveService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -31,7 +31,9 @@ import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.didyme.glyphe.data.RecentsStore
+import com.didyme.glyphe.live.LiveService
 import com.didyme.glyphe.ui.EngineScreen
+import com.didyme.glyphe.ui.LiveRoute
 import com.didyme.glyphe.ui.LocalDownloads
 import com.didyme.glyphe.ui.HomeScreen
 import com.didyme.glyphe.ui.ReaderScreen
@@ -48,6 +50,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private val vm: GlypheViewModel by viewModels()
     private val text: TextViewModel by viewModels()
+    private val live: LiveViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -125,7 +128,9 @@ class MainActivity : ComponentActivity() {
                             onDeleteRecent = vm::deleteRecent,
                             onEngine = { vm.go(Screen.Engine) },
                             onText = { vm.go(Screen.Text) },
+                            onLive = { live.refresh(); vm.go(Screen.Live) }.takeIf { LiveService.supported },
                         )
+                        Screen.Live -> if (android.os.Build.VERSION.SDK_INT >= 34) LiveRoute(live, ::back)
                         Screen.Text -> {
                             val t by text.state.collectAsStateWithLifecycle()
                             TextScreen(
@@ -137,7 +142,8 @@ class MainActivity : ComponentActivity() {
                         }
                         Screen.Reader -> ReaderScreen(
                             doc = s.doc,
-                            engineName = engineName,
+                            // Le chinois est lu par son moteur, quel que soit celui des réglages.
+                            engineName = s.doc?.run?.let { r -> vm.engines.firstOrNull { it.id == r.engineId }?.name } ?: engineName,
                             joinLines = s.joinLines,
                             onJoinLines = vm::setJoinLines,
                             actions = actions,
@@ -181,6 +187,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.retryMissing()
         text.retryMissing()
+        live.refresh()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
 
     /** Une image partagée depuis une autre application (Photos, capture d'écran…). */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == LIVE) { if (LiveService.supported) vm.go(Screen.Live); return }
         if (intent?.action != Intent.ACTION_SEND) return
         if (intent.type?.startsWith("image/") != true) return
         IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let(vm::open)
@@ -225,5 +233,10 @@ class MainActivity : ComponentActivity() {
                 vm.say(L("Aucune application pour rechercher", "No app to search with"))
             }
         }
+    }
+
+    companion object {
+        /** Ouvre l'écran « Traduire un écran » (notification et bouton flottant). */
+        const val LIVE = "com.didyme.glyphe.LIVE"
     }
 }

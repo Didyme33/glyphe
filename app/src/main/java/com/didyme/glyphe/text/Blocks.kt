@@ -1,5 +1,6 @@
 package com.didyme.glyphe.text
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -26,7 +27,27 @@ object Blocks {
     /** Blanc maximal entre deux fragments d'une même ligne, en hauteurs de ligne. */
     const val MAX_WORD_GAP = 1.5f
 
-    fun group(lines: List<List<Pair<String, Quad>>>): List<List<List<Pair<String, Quad>>>> {
+    /** Sur un écran d'appli : écart maximal de hauteur de cadre entre deux lignes d'un même texte. */
+    private const val SAME_HEIGHT = 1.4f
+
+    /** Le même écart sur la largeur d'un caractère chinois, bien plus sûre que la hauteur du cadre. */
+    private const val SAME_SIZE = 1.12f
+
+    /** L'interligne d'un paragraphe à l'écran : les lignes y sont plus aérées que dans un livre. */
+    private const val SCREEN_LINE_GAP = 0.65f
+
+    /** La largeur moyenne d'un caractère chinois de la ligne, ou 0 s'il y en a trop peu pour la mesurer. */
+    private fun advance(line: List<Pair<String, Quad>>, width: Float): Float {
+        val text = line.joinToString("") { it.first }
+        val wide = text.count(Cjk::isWide)
+        return if (wide < 3) 0f else width / (wide + 0.55f * (text.length - wide))
+    }
+
+    /**
+     * [screen] : l'écran d'une appli, où un titre, sa légende et l'étiquette d'une icône se touchent
+     * sans former un paragraphe. Il faut alors des lignes de même taille, calées ou centrées pareil.
+     */
+    fun group(lines: List<List<Pair<String, Quad>>>, screen: Boolean = false): List<List<List<Pair<String, Quad>>>> {
         val ls = lines.filter { it.isNotEmpty() }
         if (ls.isEmpty()) return emptyList()
 
@@ -58,9 +79,15 @@ object Blocks {
             val alongOverlap = min(a.a1, b.a1) - max(a.a0, b.a0)
             val acrossOverlap = min(a.b1, b.b1) - max(a.b0, b.b0)
             val sameRow = acrossOverlap > 0.5f * h
-            val stacked = alongOverlap > 0 && -acrossOverlap < MAX_LINE_GAP * h
+            val sa = if (screen) advance(ls[i], a.a1 - a.a0) else 0f
+            val sb = if (screen) advance(ls[j], b.a1 - b.a0) else 0f
+            val measured = sa > 0f && sb > 0f
+            // Un prix sous une description : sans caractères à mesurer, il faut des lignes serrées.
+            val stacked = alongOverlap > 0 && -acrossOverlap < (if (measured) SCREEN_LINE_GAP else MAX_LINE_GAP) * h
             val adjacent = sameRow && -alongOverlap < MAX_WORD_GAP * h
-            if (stacked || adjacent) union(i, j)
+            val sameSize = if (measured) max(sa, sb) < SAME_SIZE * min(sa, sb) else max(a.h, b.h) < SAME_HEIGHT * h
+            val alike = !screen || sameSize && (sameRow || min(abs(a.a0 - b.a0), abs(a.a0 + a.a1 - b.a0 - b.a1) / 2) < 0.5f * h)
+            if ((stacked || adjacent) && alike) union(i, j)
         }
 
         val groups = ls.indices.groupBy { find(it) }.values.toList()

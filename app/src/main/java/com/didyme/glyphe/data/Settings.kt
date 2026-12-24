@@ -2,7 +2,7 @@ package com.didyme.glyphe.data
 
 import android.content.Context
 
-/** Cinq réglages seulement : pas besoin de DataStore. */
+/** Quelques réglages seulement : pas besoin de DataStore. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("glyphe", Context.MODE_PRIVATE)
 
@@ -23,6 +23,20 @@ class Settings(context: Context) {
     var away: String
         get() = prefs.getString("away", null) ?: if (target == "en") "fr" else "en"
         set(v) = prefs.edit().putString("away", v).apply()
+
+    /** « Traduire un écran » : la langue de l'appli à lire, et celle vers laquelle la traduire. */
+    var liveSrc: String
+        get() = prefs.getString("liveSrc", null) ?: if (target == "zh") "en" else "zh"
+        set(v) = prefs.edit().putString("liveSrc", v).apply()
+
+    var liveTgt: String
+        get() = prefs.getString("liveTgt", null) ?: target
+        set(v) = prefs.edit().putString("liveTgt", v).apply()
+
+    /** Gemma affine la traduction de l'écran quand il s'arrête. */
+    var liveGemma: Boolean
+        get() = prefs.getBoolean("liveGemma", true)
+        set(v) = prefs.edit().putBoolean("liveGemma", v).apply()
 
     /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */
     var uiLang: String

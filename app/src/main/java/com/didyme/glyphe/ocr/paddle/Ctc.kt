@@ -1,5 +1,6 @@
 package com.didyme.glyphe.ocr.paddle
 
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.text.Pt
 import com.didyme.glyphe.text.Quad
 
@@ -32,7 +33,8 @@ class Ctc(private val charset: List<String>) {
             }
             if (best != 0 && best != prev) {
                 sb.append(charset[best])
-                steps += i
+                // Un pas par `Char` : quelques caractères du dictionnaire chinois en occupent plusieurs.
+                repeat(charset[best].length) { steps += i }
                 confSum += bestV
             }
             prev = best
@@ -56,15 +58,28 @@ class Ctc(private val charset: List<String>) {
          * @param line le quadrilatère de la ligne dans l'image
          * @param stepPx largeur d'un pas de temps dans l'entrée du modèle (640 / T)
          * @param cropW largeur utile de la ligne dans l'entrée (le reste est du remplissage)
+         * @param wideHalf la demi-largeur d'un caractère chinois dans l'entrée : chacun est un mot
          */
-        fun words(d: Decoded, line: Quad, stepPx: Float, cropW: Int): List<Pair<String, Quad>> {
+        fun words(d: Decoded, line: Quad, stepPx: Float, cropW: Int, wideHalf: Float = 24f): List<Pair<String, Quad>> {
             val out = ArrayList<Pair<String, Quad>>()
             var i = 0
             val text = d.text
             while (i < text.length) {
                 if (text[i] == ' ') { i++; continue }
                 var j = i
-                while (j < text.length && text[j] != ' ') j++
+                if (Cjk.isWide(text[i])) {
+                    j = if (text[i].isHighSurrogate()) i + 2 else i + 1
+                    // Un caractère chinois est centré sur son pas ; il s'arrête à mi-chemin de ses voisins.
+                    val c = (d.steps[i] + 0.5f) * stepPx
+                    val before = if (i > 0) (d.steps[i - 1] + 0.5f) * stepPx else -1e6f
+                    val after = if (j < text.length) (d.steps[j] + 0.5f) * stepPx else 1e6f
+                    val x0 = maxOf(c - wideHalf, (c + before) / 2).coerceIn(0f, cropW.toFloat())
+                    val x1 = minOf(c + wideHalf, (c + after) / 2).coerceIn(0f, cropW.toFloat())
+                    out += text.substring(i, j) to sub(line, x0 / cropW, x1 / cropW)
+                    i = j
+                    continue
+                }
+                while (j < text.length && text[j] != ' ' && !Cjk.isWide(text[j])) j++
                 // Un caractère « s'allume » au pas où le modèle le voit le mieux, à peu près
                 // en son milieu : le mot s'étend d'un demi-pas avant le premier à un pas et
                 // demi après le dernier.

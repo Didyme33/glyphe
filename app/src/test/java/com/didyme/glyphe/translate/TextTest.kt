@@ -12,8 +12,9 @@ import java.io.File
 class TextTest {
     private val id = TextLanguage(File("src/main/assets/langid.txt").readText())
 
-    @Test fun recognizesTheTwelveLanguages() {
-        assertEquals(Languages.ALL.toSet(), id.langs)
+    @Test fun recognizesTheLanguages() {
+        // Le chinois se reconnaît à son écriture : il n'a pas de profil.
+        assertEquals(Languages.ALL.toSet() - "zh", id.langs)
         assertEquals("sk", id.guess("Zemiaky ošúpte a nastrúhajte nadrobno. Pridajte múku, vajce a soľ a vypracujte hladké cesto."))
         assertEquals("cs", id.guess("Brambory oloupejte a nastrouhejte najemno. Přidejte mouku, vejce a sůl a vypracujte hladké těsto."))
         assertEquals("ru", id.guess("Очистите картофель и натрите его на мелкой тёрке."))
@@ -31,7 +32,10 @@ class TextTest {
     }
 
     @Test fun otherScriptsAreNotGuessed() {
-        assertFalse(TextLanguage.readable("今天天气很好"))
+        assertTrue(TextLanguage.readable("今天天气很好"))
+        assertEquals("zh", id.guess("打开 WLAN 设置"))
+        assertEquals("fr", id.guess("Le mot 你好 veut dire bonjour en chinois."))
+        assertFalse(TextLanguage.readable("こんにちは、元気ですか"))
         assertFalse(TextLanguage.readable("Καλημέρα σας"))
         assertTrue(TextLanguage.readable("Добрый день"))
         assertTrue(TextLanguage.readable("Bonjour 今"))

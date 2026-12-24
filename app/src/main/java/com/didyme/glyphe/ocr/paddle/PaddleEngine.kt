@@ -2,53 +2,32 @@ package com.didyme.glyphe.ocr.paddle
 
 import com.didyme.glyphe.L
 import android.content.Context
-import com.didyme.glyphe.L
 import android.graphics.Bitmap
-import com.didyme.glyphe.L
 import android.os.Process
-import com.didyme.glyphe.L
 import android.os.SystemClock
-import com.didyme.glyphe.L
 import com.didyme.glyphe.ocr.OcrEngine
-import com.didyme.glyphe.L
 import com.didyme.glyphe.ocr.OcrRun
-import com.didyme.glyphe.L
 import com.didyme.glyphe.text.Blocks
-import com.didyme.glyphe.L
 import com.didyme.glyphe.text.Quad
-import com.didyme.glyphe.L
 import com.didyme.glyphe.text.TextLayoutBuilder
-import com.didyme.glyphe.L
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import com.didyme.glyphe.L
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import com.didyme.glyphe.L
 import kotlinx.coroutines.sync.withLock
-import com.didyme.glyphe.L
 import kotlinx.coroutines.withContext
-import com.didyme.glyphe.L
 import org.tensorflow.lite.DataType
-import com.didyme.glyphe.L
 import org.tensorflow.lite.Interpreter
-import com.didyme.glyphe.L
 import java.io.FileInputStream
-import com.didyme.glyphe.L
 import java.nio.ByteBuffer
-import com.didyme.glyphe.L
 import java.nio.ByteOrder
-import com.didyme.glyphe.L
 import java.nio.MappedByteBuffer
-import com.didyme.glyphe.L
 import java.nio.channels.FileChannel
-import com.didyme.glyphe.L
 import kotlin.math.ceil
-import com.didyme.glyphe.L
 import kotlin.math.hypot
-import com.didyme.glyphe.L
 import kotlin.math.max
-import com.didyme.glyphe.L
 import kotlin.math.min
-import com.didyme.glyphe.L
 import kotlin.math.roundToInt
 
 /**
@@ -56,6 +35,8 @@ import kotlin.math.roundToInt
  * dont français, anglais, tchèque, allemand, polonais) — sur LiteRT.
  *
  * Modèles float32 sur le CPU, avec XNNPack sur 4 cœurs.
+ *
+ * Une seconde reconnaissance, pour le chinois ([chinese]), partage la même détection.
  *
  * Précision mesurée sur la page de test (`models-src/proto.py`) : 0,76 % d'erreur par
  * caractère. Les modèles sortent de `models-src/surgery2.py` (réécritures exactes).
@@ -65,11 +46,13 @@ import kotlin.math.roundToInt
  * (GENERAL_FAILURE), sans autre détail. Le GPU (délégué LiteRT) a été retiré ensuite :
  * nettement plus lent que le CPU sur ce même Pixel, d'après l'essai de l'utilisateur.
  */
-class PaddleEngine(private val context: Context) : OcrEngine {
+class PaddleEngine(private val context: Context, private val chinese: Boolean = false) : OcrEngine {
     // Identifiant inchangé depuis la 0.2 : le moteur choisi dans les réglages reste valide.
-    override val id = "paddle-cpu"
-    override val name = "PaddleOCR"
-    override val description get() = L("PP-OCRv5 latin, 32 langues · CPU, 4 cœurs", "PP-OCRv5 Latin, 32 languages · CPU, 4 cores")
+    override val id = if (chinese) CHINESE else "paddle-cpu"
+    override val name get() = if (chinese) L("PaddleOCR chinois", "PaddleOCR Chinese") else "PaddleOCR"
+    override val description get() =
+        if (chinese) L("PP-OCRv5 chinois et anglais · CPU, 4 cœurs", "PP-OCRv5 Chinese and English · CPU, 4 cores")
+        else L("PP-OCRv5 latin, 32 langues · CPU, 4 cœurs", "PP-OCRv5 Latin, 32 languages · CPU, 4 cores")
 
     private val mutex = Mutex()
     private var session: Session? = null
@@ -82,7 +65,21 @@ class PaddleEngine(private val context: Context) : OcrEngine {
         val loadMs: Long,
     )
 
-    override suspend fun recognize(bitmap: Bitmap): OcrRun = withContext(Dispatchers.Default) {
+    override suspend fun recognize(bitmap: Bitmap): OcrRun = recognize(bitmap, null)
+
+    /**
+     * Ce qui a déjà été lu sur l'image précédente (écran en direct) : une ligne au même endroit, que
+     * rien n'a touchée depuis, n'est pas relue. La reconnaissance est de loin l'étape la plus longue.
+     */
+    class Memory(private val touched: (Quad) -> Boolean, private val before: List<Pair<Quad, List<Pair<String, Quad>>>>) {
+        val lines = ArrayList<Pair<Quad, List<Pair<String, Quad>>>>()
+        fun find(q: Quad): List<Pair<String, Quad>>? = if (touched(q)) null else before.firstOrNull { (b, _) ->
+            val slack = max(3f, b.height * 0.12f)
+            b.corners.zip(q.corners).all { (a, z) -> a.distanceTo(z) < slack }
+        }?.second
+    }
+
+    suspend fun recognize(bitmap: Bitmap, memory: Memory?): OcrRun = withContext(Dispatchers.Default) {
         mutex.withLock {
             val stages = ArrayList<Pair<String, Long>>()
             val s = session ?: open().also {
@@ -107,33 +104,32 @@ class PaddleEngine(private val context: Context) : OcrEngine {
             val lines = DbPostprocess.mergeRows(DbPostprocess.run(prob, DET_SIZE, k, w, h))
             val t3 = SystemClock.elapsedRealtime()
 
-            val outShape = s.rec.getOutputTensor(0).shape() // [1, T, C]
-            val steps = outShape[1]
-            val classes = outShape[2]
             val ctc = Ctc(charset)
-            val recIn = ByteBuffer.allocateDirect(REC_H * REC_W * 3 * 4).order(ByteOrder.nativeOrder())
-            val recOut = ByteBuffer.allocateDirect(steps * classes * 4).order(ByteOrder.nativeOrder())
-            val logits = FloatArray(steps * classes)
+            val wide = Strip(s.rec, REC_W, if (chinese) "long" else null)
+            // Une étiquette de quelques caractères n'a pas besoin de toute la largeur : trois fois plus vite.
+            val narrow = if (chinese) Strip(s.rec, REC_SHORT, "court") else null
             val recognized = ArrayList<List<Pair<String, Quad>>>()
             var pieces = 0
             for (line in lines) {
+                memory?.find(line.quad)?.let { w0 -> memory.lines += line.quad to w0; if (w0.isNotEmpty()) recognized += w0; continue }
                 val words = ArrayList<Pair<String, Quad>>()
                 for (piece in split(line.quad, pixels, w, h)) {
+                    ensureActive() // l'écran a changé, ou l'image a été fermée
                     pieces++
-                    val cropW = sampleLine(piece, pixels, w, h, recIn)
-                    recOut.rewind()
-                    s.rec.run(recIn, recOut)
-                    recOut.rewind()
-                    recOut.asFloatBuffer().get(logits)
-                    val d = ctc.decode(logits, steps, classes)
-                    words += Ctc.words(d, piece, REC_W.toFloat() / steps, cropW)
+                    val strip = narrow?.takeIf { naturalWidth(piece) <= REC_SHORT - 16 } ?: wide
+                    val cropW = sampleLine(piece, pixels, w, h, strip.input, strip.width)
+                    val d = ctc.decode(strip.run(), strip.steps, charset.size)
+                    // La détection prend aussi les icônes pour du texte ; la lecture, elle, hésite.
+                    if (chinese && d.confidence < (if (memory != null || d.text.length == 1) SURE else 0.5f)) continue
+                    words += Ctc.words(d, piece, strip.width.toFloat() / strip.steps, cropW, wideHalf(piece, cropW))
                 }
+                memory?.let { it.lines += line.quad to words }
                 if (words.isNotEmpty()) recognized += words
             }
             val t4 = SystemClock.elapsedRealtime()
 
             val b = TextLayoutBuilder(w, h)
-            for (block in Blocks.group(recognized)) b.reflowedBlock(block)
+            for (block in Blocks.group(recognized, screen = memory != null)) b.reflowedBlock(block)
             val layout = b.build()
             val t5 = SystemClock.elapsedRealtime()
 
@@ -149,13 +145,13 @@ class PaddleEngine(private val context: Context) : OcrEngine {
     // ------------------------------------------------------------------ chargement
 
     private val charset by lazy {
-        Ctc.charsetOf(context.assets.open("paddle/latin_dict.txt").readBytes().toString(Charsets.UTF_8))
+        Ctc.charsetOf(context.assets.open(if (chinese) "paddle/zh_dict.txt" else "paddle/latin_dict.txt").readBytes().toString(Charsets.UTF_8))
     }
 
     private fun open(): Session {
         val t0 = SystemClock.elapsedRealtime()
         val detModel = map(DET_FP32)
-        val recModel = map(REC_FP32)
+        val recModel = map(if (chinese) REC_ZH else REC_FP32)
         val before = TfliteLog.mark()
         val notes = ArrayList<String>()
 
@@ -195,12 +191,42 @@ class PaddleEngine(private val context: Context) : OcrEngine {
         }
     }
 
+    /** Ferme quand la lecture en cours, s'il y en a une, est finie. */
+    fun closeLater() {
+        CoroutineScope(Dispatchers.Default).launch { mutex.withLock { close() } }
+    }
+
     override fun close() {
         session?.let { s ->
             s.det.close()
             s.rec.close()
         }
         session = null
+    }
+
+    /** La reconnaissance à une largeur donnée, avec ses tampons ; [signature] choisit l'un des graphes du modèle chinois. */
+    private class Strip(private val rec: Interpreter, val width: Int, private val signature: String?) {
+        private val shape = (if (signature == null) rec.getOutputTensor(0) else rec.getOutputTensorFromSignature("y", signature)).shape() // [1, T, C]
+        val steps = shape[1]
+        val input: ByteBuffer = ByteBuffer.allocateDirect(REC_H * width * 3 * 4).order(ByteOrder.nativeOrder())
+        private val output = ByteBuffer.allocateDirect(shape[1] * shape[2] * 4).order(ByteOrder.nativeOrder())
+        private val logits = FloatArray(shape[1] * shape[2])
+
+        fun run(): FloatArray {
+            input.rewind(); output.rewind()
+            if (signature == null) rec.run(input, output) else rec.runSignature(mapOf("x" to input), mapOf("y" to output), signature)
+            output.rewind()
+            output.asFloatBuffer().get(logits)
+            return logits
+        }
+    }
+
+    /** La largeur d'une ligne ramenée à la hauteur du modèle. */
+    private fun naturalWidth(q: Quad) = REC_H * hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y) / max(1f, hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y))
+
+    /** Un caractère chinois est à peu près carré : 24 px de part et d'autre, moins si la ligne a été resserrée. */
+    private fun wideHalf(q: Quad, cropW: Int): Float {
+        return REC_H / 2f * min(1f, cropW / max(naturalWidth(q), 1f))
     }
 
     // ------------------------------------------------------------------ entrées
@@ -233,15 +259,15 @@ class PaddleEngine(private val context: Context) : OcrEngine {
      * Échantillonne la ligne en 48 px de haut, BGR normalisé [-1, 1], bilinéaire, dans [out].
      * La largeur utile est rendue ; le reste de l'entrée est rempli de zéros (le gris moyen).
      */
-    private fun sampleLine(q: Quad, px: IntArray, w: Int, h: Int, out: ByteBuffer): Int {
+    private fun sampleLine(q: Quad, px: IntArray, w: Int, h: Int, out: ByteBuffer, width: Int): Int {
         val top = hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y)
         val side = hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y)
-        val cw = min(REC_W, max(1, (REC_H * top / max(side, 1f)).roundToInt()))
+        val cw = min(width, max(1, (REC_H * top / max(side, 1f)).roundToInt()))
         out.rewind()
         val f = out.asFloatBuffer()
         for (yy in 0 until REC_H) {
             val v = if (REC_H == 1) 0f else yy / (REC_H - 1f)
-            for (xx in 0 until REC_W) {
+            for (xx in 0 until width) {
                 if (xx >= cw) { f.put(0f); f.put(0f); f.put(0f); continue }
                 val u = if (cw == 1) 0f else xx / (cw - 1f)
                 val sx = (1 - v) * ((1 - u) * q.tl.x + u * q.tr.x) + v * ((1 - u) * q.bl.x + u * q.br.x)
@@ -324,6 +350,19 @@ class PaddleEngine(private val context: Context) : OcrEngine {
         const val DET_FP32 = "paddle/det_fp32.tflite"
         const val REC_FP32 = "paddle/rec_fp32.tflite"
 
+        /** La largeur courte du modèle chinois. */
+        const val REC_SHORT = 192
+
+        /** Sur un écran : les icônes sont lues autour de 0,3 à 0,7, le texte au-dessus de 0,95. */
+        private const val SURE = 0.8f
+
+        /**
+         * Chinois et anglais, float16 (dépliés en float32 au chargement) : 1 faute sur 334 caractères
+         * de l'écran d'essai. Deux graphes dans le fichier, 640 et 192 px de large, mêmes poids
+         * (`models-src/fusion.py`).
+         */
+        const val REC_ZH = "paddle/rec_zh_fp16.tflite"
+        const val CHINESE = "paddle-zh"
     }
 }
 

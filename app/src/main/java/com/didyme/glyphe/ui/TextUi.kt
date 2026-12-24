@@ -278,20 +278,3 @@ private fun EngineRow(tr: Tr, actions: TrActions) = Row(verticalAlignment = Alig
     )
     EngineChip(tr.gemma, actions.setGemma)
 }
-
-/** L'entrée de l'accueil vers [TextScreen]. */
-@Composable
-fun TextCard(onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(G.Surf).tap(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Ic.Translate, null, tint = G.Accent, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(L("Traduire du texte", "Translate text"), style = T.Strong)
-            Text(L("Écrire ou coller, 12 langues", "Type or paste, 12 languages"), style = T.Small)
-        }
-        Icon(Ic.Forward, null, tint = G.Ink2, modifier = Modifier.size(20.dp))
-    }
-}

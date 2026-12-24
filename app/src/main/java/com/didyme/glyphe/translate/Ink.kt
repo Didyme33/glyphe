@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.text.Pt
 import com.didyme.glyphe.text.Quad
 import kotlin.math.abs
@@ -47,7 +48,7 @@ object Ink {
 
     private fun fitPassage(p: Passage, text: String): Pair<List<OverlayLine>, Float> {
         val textPaint = measurePaint
-        val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = Cjk.tokens(text)
         val heights = p.lines.map { it.height }.sorted()
         val h = heights[heights.size / 2]
         textPaint.textScaleX = 1f
@@ -89,7 +90,7 @@ object Ink {
      * La couleur de l'encre : parmi les points de la ligne, ceux qui s'écartent le plus du papier
      * (les lettres). Si l'écart est trop faible (photo floue), noir ou blanc selon le papier.
      */
-    private fun ink(b: Bitmap, q: Quad, paper: Int): Int {
+    internal fun ink(b: Bitmap, q: Quad, paper: Int): Int {
         val px = ArrayList<Int>()
         for (i in 1..9) for (j in 1..40) {
             val u = j / 41f
