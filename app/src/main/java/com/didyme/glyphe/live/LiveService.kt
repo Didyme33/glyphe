@@ -110,6 +110,8 @@ class LiveService : Service() {
     private var frameH = 0
     /** La taille de l'appli captée, si Android l'a dite : autre que l'écran, elle est en écran partagé. */
     private var content: Pair<Int, Int>? = null
+    /** L'écran vient de tourner : l'image prêtée n'est pas encore à la bonne échelle. */
+    private var turning = false
     private var reading: Job? = null
     private var refine: Job? = null
     /** Compte les changements d'écran ou de langue : une lecture commencée avant ne se pose plus. */
@@ -175,13 +177,25 @@ class LiveService : Service() {
 
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() { main.post(::finish) }
-        override fun onCapturedContentResize(width: Int, height: Int) { content = width to height; resize() }
+        /**
+         * Android redit aussi la taille quand rien n'a changé : à chaque passage de l'écran de 120 à
+         * 60 Hz et retour, jusqu'à deux fois par seconde. Tout effacer à ce moment-là faisait sauter la
+         * traduction, et la redessiner relançait l'écran à 120 Hz. Seule compte la première annonce
+         * après une rotation : elle dit que l'image est maintenant à sa place.
+         */
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            val size = width to height
+            if (size == content && !turning) return
+            turning = false
+            content = size
+            resize()
+        }
         override fun onCapturedContentVisibilityChanged(isVisible: Boolean) { main.post { windows?.visible(isVisible) } }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        scope.launch { resize() }
+        scope.launch { if (bounds().let { it.width() != frameW || it.height() != frameH }) resize() }
     }
 
     /** L'écran a tourné, ou l'appli a changé de taille. */
@@ -196,6 +210,7 @@ class LiveService : Service() {
             reader?.close()
             reader = r
             under = null; spare = null
+            turning = true
         }
         again()
         val c = content
