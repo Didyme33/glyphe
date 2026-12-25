@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     retry = { vm.retryTr(sheet) },
                     languages = { src, tgt -> vm.setLanguages(sheet, src, tgt) },
                     pairState = { src, tgt -> vm.translator.missing(src, tgt).let { if (it.isEmpty()) L("prêt", "ready") else mo(vm.translator.sizeOf(it)) } },
-                    setGemma = { vm.setGemma(it) },
+                    setGemma = { vm.setGemma(sheet, it) },
                 )
                 val sheetActions = remember { trActions(true) }
                 val imageActions = remember { trActions(false) }
@@ -166,6 +166,8 @@ class MainActivity : ComponentActivity() {
                             onSelect = vm::selectEngine,
                             uiLang = com.didyme.glyphe.Lang.choice,
                             onUiLang = vm::setUiLang,
+                            gemmaFirst = s.gemmaFirst,
+                            onGemmaFirst = vm::setGemmaFirst,
                             onBench = { vm.benchmark() },
                             onCopyReport = { copyText(vm.report()); vm.say(L("Rapport copié", "Report copied")) },
                             models = if (vm.downloads != null) s.localModels else null,

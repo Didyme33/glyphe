@@ -197,7 +197,7 @@ fun ReaderScreen(
             }
             Box(
                 Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
-                    .fillMaxWidth().height(if (imageTr != null) 176.dp else 116.dp).clip(RoundedCornerShape(28.dp)).background(G.Surf),
+                    .fillMaxWidth().height(if (imageTr != null) 226.dp else 116.dp).clip(RoundedCornerShape(28.dp)).background(G.Surf),
             ) {
               if (imageTr != null) {
                 TranslateBar(

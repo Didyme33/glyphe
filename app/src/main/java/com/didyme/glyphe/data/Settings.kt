@@ -33,10 +33,15 @@ class Settings(context: Context) {
         get() = prefs.getString("liveTgt", null) ?: target
         set(v) = prefs.edit().putString("liveTgt", v).apply()
 
-    /** Gemma affine la traduction de l'écran quand il s'arrête. */
+    /** Gemma traduit en priorité, dès qu'il est installé ; sinon Bergamot seul. */
+    var gemmaFirst: Boolean
+        get() = prefs.getBoolean("gemmaFirst", true)
+        set(v) = prefs.edit().putBoolean("gemmaFirst", v).remove("screenGemma").apply()
+
+    /** Gemma affine la traduction de l'écran quand il s'arrête : comme partout, sauf choix contraire dans le panneau. */
     var liveGemma: Boolean
-        get() = prefs.getBoolean("liveGemma", false)
-        set(v) = prefs.edit().putBoolean("liveGemma", v).apply()
+        get() = prefs.getBoolean("screenGemma", gemmaFirst)
+        set(v) = prefs.edit().putBoolean("screenGemma", v).apply()
 
     /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */
     var uiLang: String

@@ -270,6 +270,7 @@ private fun Result(tr: Tr, actions: TrActions) = when {
 private fun EngineRow(tr: Tr, actions: TrActions) = Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
         when {
+            tr.gemmaFailed -> L("Gemma a échoué · Bergamot", "Gemma failed · Bergamot")
             tr.gemma && tr.engine != "Gemma" -> L("trop long pour Gemma", "too long for Gemma")
             tr.engine == "Gemma" && tr.status == TrStatus.Working && tr.text.isNotEmpty() -> L("Gemma écrit…", "Gemma is writing…")
             tr.chip && tr.status == TrStatus.Done -> L("hors ligne, sur Tensor G6", "offline, on Tensor G6")

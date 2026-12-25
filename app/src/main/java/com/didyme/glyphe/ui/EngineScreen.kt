@@ -60,6 +60,8 @@ fun EngineScreen(
     onSelect: (String) -> Unit,
     uiLang: Lang.Choice,
     onUiLang: (Lang.Choice) -> Unit,
+    gemmaFirst: Boolean,
+    onGemmaFirst: (Boolean) -> Unit,
     onBench: () -> Unit,
     onCopyReport: () -> Unit,
     /** Version autonome : les modèles téléchargés par Glyphe (`null` dans la version « reserve »). */
@@ -95,6 +97,23 @@ fun EngineScreen(
                     note = if (c == Lang.Choice.AUTO) (if (Lang.system() == "fr") "Français" else "English") else null,
                 ) { onUiLang(c) }
             }
+        }
+
+        SectionLabel(L("Traduction", "Translation"))
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(G.Surf)) {
+            // Sur un Tensor G6 seulement : le catalogue ne contient ce modèle que là.
+            val chip = GemmaTranslator.CHIP in Catalog.get(LocalContext.current)
+            Radio(
+                on = gemmaFirst, title = L("Gemma d’abord", "Gemma first"),
+                note = L("Bergamot tout de suite, puis Gemma reprend.", "Bergamot at once, then Gemma takes over.") +
+                    (if (chip) L(" Tensor G6 si possible, sinon Gemma ordinaire.", " Tensor G6 when possible, otherwise the ordinary Gemma.") else "") +
+                    L(" Tchèque, slovaque et vers l’ukrainien : Bergamot, meilleur.", " Czech, Slovak and into Ukrainian: Bergamot, which does better."),
+            ) { onGemmaFirst(true) }
+            Hairline()
+            Radio(
+                on = !gemmaFirst, title = L("Bergamot seul", "Bergamot only"),
+                note = L("Le plus rapide. Gemma reste à un appui, dans chaque traduction.", "The fastest. Gemma is still one tap away in every translation."),
+            ) { onGemmaFirst(false) }
         }
 
         SectionLabel(L("Moteur de lecture", "Reading engine"))
@@ -241,7 +260,7 @@ private fun Radio(on: Boolean, title: String, note: String?, onClick: () -> Unit
         Spacer(Modifier.size(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = T.Label.copy(fontSize = 16.sp))
-            if (note != null) Text(note, style = T.Meta.copy(fontSize = 11.5.sp))
+            if (note != null) Text(note, style = T.Meta.copy(fontSize = 11.5.sp, lineHeight = 16.sp))
         }
     }
 }

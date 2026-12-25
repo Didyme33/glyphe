@@ -156,19 +156,22 @@ class LiveService : Service() {
         windows = LiveWindows(this, state, opacity, LiveWindows.Actions(
             stop = ::finish,
             original = { state.update { it.copy(original = !it.original) }; windows?.refresh() },
-            gemma = { on -> settings.liveGemma = on; scope.launch { state.update { it.copy(gemma = on) }; refine?.cancel(); refine = null; repaint(state.value); if (on) refine(state.value) } },
-            languages = { src, tgt -> if (src != null) { settings.liveSrc = src; settings.liveTgt = tgt; scope.launch { fast.clear(); fine.clear(); state.update { it.copy(src = src, tgt = tgt) }; again() } } },
+            gemma = { on -> state.value.let { if (GemmaTranslator.suits(it.src, it.tgt)) settings.liveGemma = on }; scope.launch { state.update { it.copy(gemma = on) }; refine?.cancel(); refine = null; repaint(state.value); if (on) refine(state.value) } },
+            languages = { src, tgt -> if (src != null) { settings.liveSrc = src; settings.liveTgt = tgt; scope.launch { fast.clear(); fine.clear(); state.update { it.copy(src = src, tgt = tgt, gemma = it.gemmaInstalled && byGemma(src, tgt)) }; again() } } },
             pairState = { src, tgt -> if (translator.missing(src, tgt).isEmpty()) L("prêt", "ready") else com.didyme.glyphe.ui.mo(translator.sizeOf(translator.missing(src, tgt))) },
             open = { openGlyphe(null) },
         )).also { it.show() }
         running.value = true
         scope.launch {
             val g = gemma.installed()
-            state.update { it.copy(gemmaInstalled = g, gemma = g && settings.liveGemma) }
+            state.update { it.copy(gemmaInstalled = g, gemma = g && byGemma(it.src, it.tgt)) }
             while (isActive) { tick(); delay(100) }
         }
         return START_NOT_STICKY
     }
+
+    /** Gemma affine-t-il d'office ? Pas dans les langues où Bergamot est meilleur ; le panneau permet de l'essayer. */
+    private fun byGemma(src: String, tgt: String) = settings.liveGemma && GemmaTranslator.suits(src, tgt)
 
     private fun bounds(): Rect = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
 

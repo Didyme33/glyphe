@@ -40,6 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -75,6 +76,8 @@ data class UiState(
     val recents: List<Recent> = emptyList(),
     val engineId: String = "mlkit",
     val joinLines: Boolean = true,
+    /** Gemma traduit en priorité (réglage). */
+    val gemmaFirst: Boolean = true,
     val benching: Boolean = false,
     val bench: List<Bench> = emptyList(),
     val message: String? = null,
@@ -122,7 +125,16 @@ data class Tr(
     val gemma: Boolean = false,
     /** Traduit par Gemma sur la puce d'IA. */
     val chip: Boolean = false,
-)
+    /** Image : Gemma reprend les blocs de Bergamot, [refined] sur [toRefine] ; 0 quand il ne reprend rien. */
+    val refined: Int = 0,
+    val toRefine: Int = 0,
+    /** Gemma n'a pas pu traduire : Bergamot a pris la suite. */
+    val gemmaFailed: Boolean = false,
+    /** Feuille « Texte traduit » : la traduction posée sur l'image, qu'elle suit. */
+    val mirror: Boolean = false,
+) {
+    val refining: Boolean get() = refined < toRefine
+}
 
 class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     private val store = RecentsStore(app)
@@ -313,6 +325,9 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Change la langue de l'interface, tout de suite et pour les prochains lancements. */
+    /** « Gemma d'abord » ou « Bergamot seul » ; vaut pour les traductions suivantes. */
+    fun setGemmaFirst(on: Boolean) { settings.gemmaFirst = on; _state.update { it.copy(gemmaFirst = on) } }
+
     fun setUiLang(c: Lang.Choice) {
         settings.uiLang = c.code
         Lang.set(c)
@@ -408,23 +423,38 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Gemma pour la feuille ouverte seulement : chaque nouvelle traduction repart de Bergamot. */
-    private var sheetGemma = false
+    /** Le moteur choisi pour la feuille, et pour l'image (`null` : celui des réglages). Non retenu. */
+    private var sheetGemma: Boolean? = null
+    private var imageGemma: Boolean? = null
 
-    /** Traduit la sélection dans une feuille, avec Bergamot. */
-    fun translateSelection(sel: Selection) { sheetGemma = false; startTr(sheet = true, sel = sel, src = null) }
+    /** Traduit la sélection dans une feuille ; celle déjà posée sur l'image n'est pas refaite. */
+    fun translateSelection(sel: Selection) {
+        val s = _state.value
+        val image = s.imageTr
+        if (image?.status == TrStatus.Done && sel == (image.sel ?: s.doc?.run?.layout?.all)) {
+            sheetJob?.cancel()
+            _state.update { it.copy(sheetTr = image.copy(mirror = true)) }
+            return
+        }
+        sheetGemma = null
+        startTr(sheet = true, sel = sel, src = null)
+    }
 
     /** Pose la traduction sur l'image : toute l'image, ou seulement [sel]. */
     fun translateImage(sel: Selection? = null) {
         _state.update { it.copy(sheetTr = null, showTranslation = true) }
+        imageGemma = null
         startTr(sheet = false, sel = sel, src = null)
     }
 
-    /** Gemma ou Bergamot pour la feuille ouverte : elle est retraduite (non retenu). */
-    fun setGemma(on: Boolean) {
-        sheetGemma = on
-        retryTr(true)
+    /** Gemma ou Bergamot pour la feuille ouverte, ou pour l'image. */
+    fun setGemma(sheet: Boolean, on: Boolean) {
+        if (own(sheet)) sheetGemma = on else imageGemma = on
+        retryTr(sheet)
     }
+
+    /** La feuille a sa propre traduction ; sinon elle montre celle de l'image, et c'est l'image qu'on change. */
+    private fun own(sheet: Boolean) = sheet && _state.value.sheetTr?.mirror != true
 
     fun closeSheetTr() { sheetJob?.cancel(); _state.update { it.copy(sheetTr = null) } }
     fun closeImageTr() { trJob?.cancel(); _state.update { it.copy(imageTr = null) } }
@@ -434,7 +464,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
     fun setLanguages(sheet: Boolean, src: String?, tgt: String) {
         settings.target = tgt
         _state.update { it.copy(target = tgt) }
-        val cur = (if (sheet) _state.value.sheetTr else _state.value.imageTr) ?: return
+        val own = own(sheet)
+        val cur = (if (own) _state.value.sheetTr else _state.value.imageTr) ?: return
         val doc = _state.value.doc
         val zh = engines.first { it.id == PaddleEngine.CHINESE }
         val read = doc?.run?.engineId
@@ -446,13 +477,14 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             job = viewModelScope.launch { recognize(doc); startTr(false, null, src, tgt) }
             return
         }
-        startTr(sheet, cur.sel, src, tgt)
+        startTr(own, cur.sel, src, tgt)
     }
 
     /** Relance (après installation dans Réserve, ou après un échec). */
     fun retryTr(sheet: Boolean) {
-        val cur = (if (sheet) _state.value.sheetTr else _state.value.imageTr) ?: return
-        startTr(sheet, cur.sel, cur.src.takeUnless { cur.srcAuto }, cur.tgt)
+        val own = own(sheet)
+        val cur = (if (own) _state.value.sheetTr else _state.value.imageTr) ?: return
+        startTr(own, cur.sel, cur.src.takeUnless { cur.srcAuto }, cur.tgt)
     }
 
     fun retryMissing() {
@@ -460,6 +492,18 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
         if (s.sheetTr?.status == TrStatus.Missing || s.sheetTr?.status == TrStatus.NoReserve) retryTr(true)
         if (s.imageTr?.status == TrStatus.Missing || s.imageTr?.status == TrStatus.NoReserve) retryTr(false)
     }
+
+    /** L'image telle que Bergamot l'a traduite ([fast]) et ce que Gemma en a repris ([fine]) : changer de moteur ne refait rien. */
+    private class Draft(val doc: String, val sources: List<String>, val langs: List<String?>, val tgt: String) {
+        var fast: List<String>? = null
+        /** Le temps qu'ils ont mis, à leur première traduction. */
+        var fastMs = 0L
+        var fineMs = 0L
+        val fine = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        fun has(i: Int) = fine.containsKey(i)
+        fun same(o: Draft) = doc == o.doc && sources == o.sources && langs == o.langs && tgt == o.tgt
+    }
+    private var draft: Draft? = null
 
     private fun startTr(sheet: Boolean, sel: Selection?, src: String?, tgtPref: String? = null) {
         val doc = _state.value.doc ?: return
@@ -483,62 +527,128 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
             }?.takeIf { it != tgt }
         }
         val source = passages.joinToString("\n\n") { it.source }
-        val wantGemma = sheet && sheetGemma
-        // Gemma pour la sélection, sauf texte trop long pour son contexte.
-        val useGemma = wantGemma && GemmaTranslator.fits(source) && langs.any { it != null }
-        val base = Tr(sel, dominant, tgt, src == null, source = source, passages = passages.size,
-            engine = if (useGemma) "Gemma" else "Bergamot", canGemma = sheet, gemma = wantGemma)
+        val choice = if (sheet) sheetGemma else imageGemma
+        val textFits = GemmaTranslator.fits(source)
+        val some = langs.any { it != null }
+        fun base(gemma: Boolean) = Tr(sel, dominant, tgt, src == null, source = source, passages = passages.size,
+            engine = if (sheet && gemma && textFits && some) "Gemma" else "Bergamot", canGemma = true, gemma = gemma)
         fun put(t: Tr) = _state.update { s ->
             if (s.doc?.recentId != doc.recentId) s
-            else if (sheet) s.copy(sheetTr = t) else s.copy(imageTr = t)
+            else if (sheet) s.copy(sheetTr = t)
+            else s.copy(imageTr = t, sheetTr = if (s.sheetTr?.mirror == true) t.copy(mirror = true) else s.sheetTr)
         }
-        put(base)
+        val kept = Draft(doc.recentId, passages.map { it.source }, langs, tgt).let { d -> draft?.takeIf { !sheet && it.same(d) } ?: d }
+        if (!sheet) draft = kept
+        // Déjà traduite par Bergamot : elle reste en place pendant qu'on change de moteur.
+        val first = settings.gemmaFirst && GemmaTranslator.suits(dominant, tgt)
+        if (kept.fast == null) put(base(choice ?: first))
         val job = viewModelScope.launch {
             val t0 = SystemClock.elapsedRealtime()
+            // Sans choix : Gemma s'il est installé et bon dans cette langue. Choisi alors qu'il manque : on propose de l'installer.
+            val installed = withContext(Dispatchers.IO) { gemma.installed() }
+            val wantGemma = choice ?: (first && installed)
+            var b = base(wantGemma)
             try {
-                val used = langs.filterNotNull().distinct()
-                if (used.isNotEmpty() && downloads == null && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
-                if (useGemma) {
-                    withContext(Dispatchers.IO) { if (gemma.installed()) null else gemma.toInstall() }?.let { g ->
-                        put(base.copy(status = TrStatus.Missing, missing = listOf(g.id), missingBytes = g.sizeBytes))
-                        return@launch
-                    }
+                if (wantGemma && !installed && some) {
+                    val g = withContext(Dispatchers.IO) { gemma.toInstall() }
+                    put(b.copy(status = TrStatus.Missing, engine = "Gemma", missing = listOf(g.id), missingBytes = g.sizeBytes))
+                    return@launch
+                }
+                if (sheet && b.engine == "Gemma") {
                     var last = 0L
-                    val out = gemma.translate(source, dominant, tgt) { partial ->
-                        // Au plus un rafraîchissement toutes les 80 ms.
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - last > 80) { last = now; put(base.copy(text = partial)) }
+                    try {
+                        val out = gemma.translate(source, dominant, tgt) { partial ->
+                            // Au plus un rafraîchissement toutes les 80 ms.
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - last > 80) { last = now; put(b.copy(text = partial)) }
+                        }
+                        put(b.copy(
+                            status = TrStatus.Done, text = out,
+                            translated = if (same(out, source)) 0 else passages.size, ms = SystemClock.elapsedRealtime() - t0, chip = gemma.onChip,
+                        ))
+                        return@launch
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        android.util.Log.w("Glyphe", "sélection : Gemma a échoué, Bergamot prend la suite", e)
+                        b = base(false).copy(gemmaFailed = true)
+                        put(b)
                     }
-                    put(base.copy(
-                        status = TrStatus.Done, text = out,
-                        translated = if (same(out, source)) 0 else passages.size, ms = SystemClock.elapsedRealtime() - t0, chip = gemma.onChip,
-                    ))
+                }
+                val used = langs.filterNotNull().distinct()
+                val refine = !sheet && wantGemma && some
+                val noReserve = used.isNotEmpty() && downloads == null && !translator.reserveAvailable()
+                val missing = if (noReserve || kept.fast != null) emptyList() else used.flatMap { withContext(Dispatchers.IO) { translator.missing(it, tgt) } }.distinct()
+                // Sans Bergamot pour ces langues, Gemma traduit seul l'image.
+                if (noReserve && !refine) { put(b.copy(status = TrStatus.NoReserve)); return@launch }
+                if (missing.isNotEmpty() && !refine) {
+                    put(b.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing)))
                     return@launch
                 }
-                val missing = used.flatMap { withContext(Dispatchers.IO) { translator.missing(it, tgt) } }.distinct()
-                if (missing.isNotEmpty()) {
-                    put(base.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing)))
-                    return@launch
+                val fast = kept.fast ?: kept.sources.toMutableList().also { out ->
+                    if (!noReserve && missing.isEmpty()) {
+                        for (l in used) {
+                            val idx = langs.indices.filter { langs[it] == l }
+                            val done = translator.translate(idx.map { passages[it].source }, l, tgt)
+                            idx.forEachIndexed { k, i -> out[i] = done[k] }
+                        }
+                        kept.fast = out
+                        kept.fastMs = SystemClock.elapsedRealtime() - t0
+                    }
                 }
-                val out = passages.map { it.source }.toMutableList()
-                for (l in used) {
-                    val idx = langs.indices.filter { langs[it] == l }
-                    val done = translator.translate(idx.map { passages[it].source }, l, tgt)
-                    idx.forEachIndexed { k, i -> out[i] = done[k] }
-                }
+                val lines = arrayOfNulls<List<PaintedLine>>(passages.size)
+                val out = fast.toMutableList()
                 // Rendu identique (un nom, un prix) : rien à poser sur l'image.
-                val changed = passages.indices.filter { langs[it] != null && !same(out[it], passages[it].source) }
-                val lines = if (sheet) emptyList() else withContext(Dispatchers.Default) {
-                    Ink.paint(doc.bitmap, changed.map { passages[it] to out[it] })
+                suspend fun paint(which: List<Int>) = withContext(Dispatchers.Default) {
+                    for (i in which) lines[i] = if (sheet || langs[i] == null || same(out[i], passages[i].source)) emptyList() else Ink.paint(doc.bitmap, listOf(passages[i] to out[i]))
                 }
-                put(base.copy(
-                    status = TrStatus.Done, text = out.joinToString("\n\n"), lines = lines,
-                    translated = changed.size, ms = SystemClock.elapsedRealtime() - t0,
-                ))
+                fun now(t: Tr) = t.copy(
+                    status = TrStatus.Done, text = out.joinToString("\n\n"), lines = lines.flatMap { it.orEmpty() },
+                    translated = passages.indices.count { langs[it] != null && !same(out[it], passages[it].source) }, ms = if (t.engine == "Gemma") kept.fineMs else kept.fastMs,
+                )
+                if (refine) kept.fine.forEach { (i, t) -> out[i] = t }
+                paint(passages.indices.toList())
+                // Dans une image en plusieurs langues, Bergamot garde celles où il est meilleur, sauf si on a demandé Gemma.
+                val todo = if (refine) passages.indices.filter { langs[it]?.let { l -> choice == true || GemmaTranslator.suits(l, tgt) } == true && GemmaTranslator.fits(passages[it].source) } else emptyList()
+                if (todo.isEmpty()) { put(now(b)); return@launch }
+                val chip = withContext(Dispatchers.IO) { gemma.chipNext() }
+                b = b.copy(engine = "Gemma", chip = chip, toRefine = todo.size, refined = todo.count { kept.has(it) })
+                put(now(b))
+                // Rappelé depuis le fil de Gemma ; repeint au plus trois fois par seconde.
+                val fresh = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+                suspend fun show() {
+                    val which = generateSequence { fresh.poll() }.toList()
+                    if (which.isEmpty()) return
+                    which.forEach { out[it] = kept.fine.getValue(it) }
+                    paint(which)
+                    b = b.copy(refined = todo.count { kept.has(it) }, chip = gemma.onChip)
+                    put(now(b))
+                }
+                val left = todo.filter { !kept.has(it) }
+                val shows = launch { while (true) { kotlinx.coroutines.delay(300); show() } }
+                try {
+                    for (l in todo.mapNotNull { langs[it] }.distinct()) {
+                        val idx = todo.filter { langs[it] == l && !kept.has(it) }
+                        if (idx.isNotEmpty()) gemma.translateBlocks(idx.map { passages[it].source }, l, tgt) { k, t -> kept.fine[idx[k]] = t; fresh += idx[k] }
+                    }
+                    shows.cancelAndJoin()
+                    if (left.isNotEmpty()) kept.fineMs += SystemClock.elapsedRealtime() - t0
+                    show()
+                    // Un bloc que Gemma n'a pas rendu garde la traduction de Bergamot.
+                    put(now(b.copy(refined = 0, toRefine = 0)))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    shows.cancelAndJoin()
+                    android.util.Log.w("Glyphe", "image : Gemma a échoué, la traduction de Bergamot reste", e)
+                    show()
+                    if (kept.fast == null) { put(b.copy(engine = "Bergamot", gemma = false, toRefine = 0, refined = 0, status = if (noReserve) TrStatus.NoReserve else TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing))); return@launch }
+                    put(now(b.copy(engine = "Bergamot", chip = false, gemma = false, gemmaFailed = true, refined = 0, toRefine = 0)))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                put(base.copy(status = TrStatus.Failed, error = e.message ?: e.javaClass.simpleName))
+                put(b.copy(status = TrStatus.Failed, error = e.message ?: e.javaClass.simpleName))
             }
         }
         // Une feuille et l'image se traduisent chacune de leur côté : seule la précédente du même genre est annulée.

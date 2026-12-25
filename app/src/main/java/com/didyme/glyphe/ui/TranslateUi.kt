@@ -326,15 +326,22 @@ fun TranslateBar(
     onCopy: () -> Unit,
     onClose: () -> Unit,
 ) {
+    Box(Modifier.fillMaxSize()) {
+        val done by androidx.compose.animation.core.animateFloatAsState(if (tr.refining) tr.refined.toFloat() / tr.toRefine else 0f, label = "reprise")
+        if (tr.refining) Box(Modifier.fillMaxWidth(done).height(3.dp).background(G.Accent))
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PairChip(tr, onLanguages)
-            Text(
-                if (tr.status != TrStatus.Done) "" else if (tr.translated == 0) L("rien à traduire", "nothing to translate") else plural(tr.translated, "bloc", "block") + " · " + seconds(tr.ms),
-                style = T.Meta, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            )
+            Box(Modifier.weight(1f)) { PairChip(tr, onLanguages) }
+            Spacer(Modifier.width(8.dp))
             RoundIconButton(Ic.Close, L("Quitter la traduction", "Close translation"), onClose, bg = G.Surf2)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 4.dp, end = 10.dp)) {
+                val (first, second) = barStatus(tr)
+                Text(first, style = T.Label.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (second.isNotEmpty()) Text(second, style = T.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            EngineChip(tr.gemma, actions.setGemma)
         }
         if (tr.status != TrStatus.Done) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) { TrNotice(tr, actions, compact = true) }
@@ -345,9 +352,23 @@ fun TranslateBar(
             ActionTile(Ic.Copy, L("Copier", "Copy"), onCopy, primary = true, enabled = has)
         }
     }
+    }
 }
 
-private fun meta(tr: Tr) = when (tr.status) {
+/** Sous la paire de langues : qui traduit, et où il en est. */
+private fun barStatus(tr: Tr): Pair<String, String> {
+    val who = if (tr.chip) "Tensor G6" else "Gemma"
+    return when {
+        tr.status != TrStatus.Done -> "" to ""
+        tr.refining -> L("$who reprend", "$who is refining") to "${tr.refined} / ${tr.toRefine}"
+        tr.translated == 0 -> L("Rien à traduire", "Nothing to translate") to ""
+        tr.gemmaFailed -> "Bergamot" to L("Gemma a échoué", "Gemma failed")
+        tr.engine == "Gemma" -> (if (tr.chip) "Gemma · Tensor G6" else "Gemma") to plural(tr.translated, "bloc", "block")
+        else -> "Bergamot" to plural(tr.translated, "bloc", "block") + " · " + seconds(tr.ms)
+    }
+}
+
+private fun meta(tr: Tr) = if (tr.refining) barStatus(tr).let { (a, b) -> "$a · $b" } else if (tr.gemmaFailed) L("Bergamot · Gemma a échoué", "Bergamot · Gemma failed") else when (tr.status) {
     TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, if (tr.chip) "Tensor G6" else L("hors ligne", "offline")).joinToString(" · ")
     TrStatus.Working -> if (tr.engine == "Gemma" && tr.text.isNotEmpty()) L("Gemma écrit… · hors ligne", "Gemma is writing… · offline") else "${tr.engine} · " + L("hors ligne", "offline")
     else -> "${tr.engine} · " + L("hors ligne", "offline")

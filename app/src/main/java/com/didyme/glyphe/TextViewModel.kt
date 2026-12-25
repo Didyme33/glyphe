@@ -55,21 +55,28 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
     private var src: String? = null
     /** Langue d'arrivée choisie pour ce texte (`null` = selon la langue de départ). */
     private var tgt: String? = null
-    /** Comme pour une image, chaque nouvelle feuille repart de Bergamot. */
-    private var wantGemma = false
+    /** Le moteur choisi pour ce texte (`null` : celui des réglages, si Gemma est installé). */
+    private var choice: Boolean? = null
+    @Volatile private var installed = false
+    /** Gemma traduit-il de [from] vers [to] ? Langue inconnue ([from] vide) : comme si elle lui allait. */
+    private fun wantGemma(from: String, to: String) = choice ?: (settings.gemmaFirst && installed && GemmaTranslator.suits(from, to))
     private val direction get() = Direction(settings.target, settings.away)
 
     private val _state = MutableStateFlow(TextState(idle = idle()))
     val state: StateFlow<TextState> = _state
 
-    private fun idle() = Tr(null, src ?: "", tgt ?: src?.let(direction::target) ?: direction.home, src == null, canGemma = true, gemma = wantGemma,
-        engine = if (wantGemma) "Gemma" else "Bergamot")
+    private fun idle(): Tr {
+        val from = src ?: ""
+        val to = tgt ?: src?.let(direction::target) ?: direction.home
+        val g = wantGemma(from, to)
+        return Tr(null, from, to, src == null, canGemma = true, gemma = g, engine = if (g) "Gemma" else "Bergamot")
+    }
 
     /** Le texte a changé. [typing] : on attend que la frappe s'arrête un instant. */
     fun setInput(text: String, typing: Boolean = false) {
         if (text == _state.value.input && _state.value.tr != null) return
         _state.update { it.copy(input = text) }
-        start(if (!typing) 0 else if (wantGemma) 1200 else 250)
+        start(if (!typing) 0 else if (_state.value.let { it.tr ?: idle() }.gemma) 1200 else 250)
     }
 
     fun clear() {
@@ -79,7 +86,7 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
 
     /** On quitte l'écran : ni le texte ni ce qui avait été choisi pour lui ne reste. */
     fun reset() {
-        src = null; tgt = null; wantGemma = false
+        src = null; tgt = null; choice = null
         clear()
     }
 
@@ -100,7 +107,7 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
         start()
     }
 
-    fun setGemma(on: Boolean) { wantGemma = on; start() }
+    fun setGemma(on: Boolean) { choice = on; start() }
 
     fun retry() = start()
 
@@ -116,6 +123,7 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             delay(wait)
             var base: Tr? = null
+            installed = withContext(Dispatchers.IO) { gemma.installed() }
             fun put(t: Tr) = _state.update { if (it.input == text) it.copy(tr = t) else it }
             try {
                 val from = src ?: withContext(Dispatchers.Default) {
@@ -124,28 +132,39 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
                 val to = (tgt ?: from?.let(direction::target) ?: settings.target)
                     // « Deviner » vers le français, et le texte est déjà en français.
                     .let { if (it == from) direction.target(from) else it }
+                val wantGemma = wantGemma(from ?: "", to)
                 val useGemma = wantGemma && GemmaTranslator.fits(text)
                 val b = Tr(null, from ?: "", to, src == null, source = text.trim(), engine = if (useGemma) "Gemma" else "Bergamot", canGemma = true, gemma = wantGemma)
                 base = b
                 if (from == null) { put(b.copy(status = TrStatus.Unknown)); return@launch }
                 // Pendant la frappe, la traduction précédente reste affichée jusqu'à la nouvelle.
                 put(b.copy(text = _state.value.tr?.takeIf { it.src == from && it.tgt == to && it.gemma == wantGemma }?.text.orEmpty()))
-                if (downloads == null && !translator.reserveAvailable()) { put(b.copy(status = TrStatus.NoReserve)); return@launch }
+                if (!installed && downloads == null && !translator.reserveAvailable()) { put(b.copy(status = TrStatus.NoReserve)); return@launch }
                 val t0 = SystemClock.elapsedRealtime()
+                var last = b
                 if (useGemma) {
-                    withContext(Dispatchers.IO) { if (gemma.installed()) null else gemma.toInstall() }?.let { g ->
+                    (if (installed) null else withContext(Dispatchers.IO) { gemma.toInstall() })?.let { g ->
                         put(b.copy(status = TrStatus.Missing, missing = listOf(g.id), missingBytes = g.sizeBytes)); return@launch
                     }
-                    var last = 0L
-                    val out = gemma.translate(text.trim(), from, to, photo = false) { partial ->
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - last > 80) { last = now; put(b.copy(text = partial)) }
+                    var shown = 0L
+                    try {
+                        val out = gemma.translate(text.trim(), from, to, photo = false) { partial ->
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - shown > 80) { shown = now; put(b.copy(text = partial)) }
+                        }
+                        put(done(b.copy(chip = gemma.onChip), out, t0))
+                        return@launch
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        android.util.Log.w("Glyphe", "texte : Gemma a échoué, Bergamot prend la suite", e)
+                        last = b.copy(engine = "Bergamot", gemma = false, gemmaFailed = true)
+                        base = last
+                        put(last)
                     }
-                    put(done(b.copy(chip = gemma.onChip), out, t0))
-                    return@launch
                 }
                 val missing = withContext(Dispatchers.IO) { translator.missing(from, to) }
-                if (missing.isNotEmpty()) { put(b.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing))); return@launch }
+                if (missing.isNotEmpty()) { put(last.copy(status = TrStatus.Missing, missing = missing, missingBytes = translator.sizeOf(missing))); return@launch }
                 val parts = TextParts.of(text)
                 val out = ArrayList<String>()
                 var at = 0
@@ -155,9 +174,9 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
                     while (end < parts.sources.size && (end == at || chars < 1500)) { chars += parts.sources[end].length; end++ }
                     out += translator.translate(parts.sources.subList(at, end), from, to)
                     at = end
-                    if (at < parts.sources.size) put(b.copy(text = parts.join(out).trim()))
+                    if (at < parts.sources.size) put(last.copy(text = parts.join(out).trim()))
                 }
-                put(done(b, parts.join(out), t0))
+                put(done(last, parts.join(out), t0))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -193,11 +212,21 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             translator.forget()
             gemma.forget()
+            refreshGemma()
             retryMissing()
         }
     }
 
+    /** Gemma est-il là ? Le choix du moteur le montre avant même d'avoir écrit. */
+    private fun refreshGemma() {
+        viewModelScope.launch {
+            installed = withContext(Dispatchers.IO) { gemma.installed() }
+            _state.update { it.copy(idle = idle()) }
+        }
+    }
+
     init {
+        refreshGemma()
         try { app.contentResolver.registerContentObserver(Reserve.MODELS, true, reserveWatch) } catch (_: Exception) {}
         downloads?.let { q -> q.addListener(downloadWatch); _state.update { it.copy(downloads = q.snapshot()) } }
     }

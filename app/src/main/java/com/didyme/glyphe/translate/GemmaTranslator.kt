@@ -65,6 +65,9 @@ class GemmaTranslator private constructor(context: Context) {
     /** Le Gemma à charger : celui de la puce d'IA s'il est là et qu'elle l'accepte, sinon l'autre. */
     private fun chosen(): String? = CHIP.takeIf { chipUsable() && here(it) } ?: MODEL.takeIf { here(it) }
 
+    /** Le prochain chargement se fera sur le Tensor G6. */
+    fun chipNext(): Boolean = chosen() == CHIP
+
     /** Gemma est téléchargé ici, ou dans Réserve. */
     fun installed(): Boolean = chosen() != null
 
@@ -87,19 +90,48 @@ class GemmaTranslator private constructor(context: Context) {
      * [photo] : le texte a été lu sur une image, avec ses coupures de lignes.
      * Annuler la coroutine arrête Gemma.
      */
-    suspend fun translate(text: String, src: String, tgt: String, photo: Boolean = true, onText: (String) -> Unit): String =
+    suspend fun translate(text: String, src: String, tgt: String, photo: Boolean = true, onText: (String) -> Unit): String {
+        // Un texte trop long pour une seule demande passe par paquets de paragraphes, à la suite.
+        val pieces = pieces(text)
+        val out = StringBuilder()
+        for ((i, p) in pieces.withIndex()) {
+            if (i > 0) out.append("\n\n")
+            out.append(one(p, src, tgt, photo) { onText(out.toString() + it) })
+        }
+        return out.toString()
+    }
+
+    private suspend fun one(text: String, src: String, tgt: String, photo: Boolean, onText: (String) -> Unit): String =
         ask(if (photo) SYSTEM else SYSTEM.replace("un texte lu sur une photo", "un texte"), prompt(text, src, tgt, photo), Cjk.weight(text) / 2 + 200, onText)
+
+    /**
+     * Traduit les blocs d'une image ; [onBlock] reçoit chacun dès qu'il est écrit. Les blocs courts partent
+     * ensemble, numérotés ; un long, ou un que Gemma a oublié, part seul.
+     */
+    suspend fun translateBlocks(blocks: List<String>, src: String, tgt: String, onBlock: (Int, String) -> Unit) {
+        for (pack in packs(blocks)) {
+            val left = LinkedHashSet(pack)
+            if (pack.size > 1) {
+                val lines = pack.map(blocks::get)
+                numberedLines(PAGE, pagePrompt(lines, src, tgt), lines) { i, t -> left -= pack[i]; onBlock(pack[i], t) }
+            }
+            for (i in left.toList()) one(blocks[i], src, tgt, true) {}.let { if (it.isNotBlank()) onBlock(i, it.replace('\n', ' ')) }
+        }
+    }
 
     /**
      * Traduit les textes d'un écran d'appli, dans l'ordre ; [onLine] reçoit chacun dès qu'il est écrit.
      * Une ligne que Gemma oublie ou numérote mal n'est pas rendue : la traduction de Bergamot reste.
      */
-    suspend fun translateLines(lines: List<String>, src: String, tgt: String, onLine: (Int, String) -> Unit) {
+    suspend fun translateLines(lines: List<String>, src: String, tgt: String, onLine: (Int, String) -> Unit) =
+        numberedLines(SCREEN, screenPrompt(lines, src, tgt), lines, onLine)
+
+    private suspend fun numberedLines(system: String, prompt: String, lines: List<String>, onLine: (Int, String) -> Unit) {
         val seen = HashSet<Int>()
         fun take(all: String, complete: Boolean) {
             for ((i, t) in numbered(if (complete) all else all.substringBeforeLast('\n', ""))) if (i in lines.indices && seen.add(i)) onLine(i, t)
         }
-        val out = ask(SCREEN, screenPrompt(lines, src, tgt), lines.sumOf(Cjk::weight) + 12 * lines.size + 100) { take(it, false) }
+        val out = ask(system, prompt, lines.sumOf(Cjk::weight) + 12 * lines.size + 100) { take(it, false) }
         take(out, true)
     }
 
@@ -202,7 +234,41 @@ class GemmaTranslator private constructor(context: Context) {
         /** Au-delà, le texte ne tient pas avec sa traduction : Bergamot s'en charge. */
         const val MAX_CHARS = 2400
 
-        fun fits(text: String) = Cjk.weight(text) <= MAX_CHARS
+        /**
+         * Gemma vaut Bergamot dans ce sens. Pas en tchèque, en slovaque ni vers l'ukrainien : mesuré le 25/12/2026 sur
+         * PC (12 phrases FLEURS par sens, chrF), il y perd 6 à 22 points et fait des contresens.
+         */
+        fun suits(src: String, tgt: String) = src !in WEAK && tgt !in WEAK && tgt != "uk"
+        private val WEAK = setOf("cs", "sk")
+
+        /** Au-delà de quatre demandes à la suite, l'attente serait trop longue. */
+        private const val MAX_PIECES = 4
+
+        fun fits(text: String) = pieces(text).let { it.size <= MAX_PIECES && it.all { p -> Cjk.weight(p) <= MAX_CHARS } }
+
+        /** [text] en paquets de paragraphes qui tiennent chacun dans une demande. Un paragraphe n'est jamais coupé. */
+        fun pieces(text: String): List<String> {
+            if (Cjk.weight(text) <= MAX_CHARS) return listOf(text)
+            val out = ArrayList<String>()
+            for (p in text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }) {
+                val joined = out.lastOrNull()?.let { "$it\n\n$p" }
+                if (joined != null && Cjk.weight(joined) <= MAX_CHARS) out[out.size - 1] = joined else out += p
+            }
+            return out
+        }
+
+        /** Les blocs d'une image en paquets, dans l'ordre de lecture ; ceux qui ne tiennent pas sont laissés. */
+        fun packs(blocks: List<String>): List<List<Int>> {
+            val out = ArrayList<ArrayList<Int>>()
+            var weight = 0
+            for ((i, b) in blocks.withIndex()) {
+                val w = Cjk.weight(b)
+                if (w > MAX_CHARS) continue
+                val last = out.lastOrNull()
+                if (last != null && last.size < 12 && weight + w <= 700) { last += i; weight += w } else { out += arrayListOf(i); weight = w }
+            }
+            return out
+        }
 
         private val SYSTEM = """
             Tu es un traducteur. On te donne un texte lu sur une photo, et la langue dans laquelle le traduire.
@@ -216,6 +282,19 @@ class GemmaTranslator private constructor(context: Context) {
             On te donne des lignes numérotées. Réponds par les mêmes lignes, avec les mêmes numéros, traduites, et rien d'autre.
             Sois court, comme dans une vraie application. Garde les noms propres, les chiffres, les prix et les dates exacts.
         """.trimIndent()
+
+        private val PAGE = """
+            Tu es un traducteur. On te donne les textes lus sur une photo, un par ligne numérotée.
+            Réponds par les mêmes lignes, avec les mêmes numéros, traduites, et rien d'autre.
+            Traduis fidèlement mais naturellement, comme l'écrirait une personne dont c'est la langue maternelle.
+            Garde les noms propres, les chiffres, les prix, les dates et les liens exacts.
+        """.trimIndent()
+
+        private fun pagePrompt(lines: List<String>, src: String, tgt: String): String {
+            val to = Languages.nameFr(tgt).lowercase() + if (tgt == "zh") " simplifié" else ""
+            return "Traduis ces textes en $to (ils sont en ${Languages.nameFr(src).lowercase()}).\n\n" +
+                lines.mapIndexed { i, s -> "${i + 1}. ${s.replace('\n', ' ')}" }.joinToString("\n") + "\n\nTraduction en $to, avec les mêmes numéros :"
+        }
 
         private fun screenPrompt(lines: List<String>, src: String, tgt: String) =
             "Traduis en ${Languages.nameFr(tgt).lowercase()}${if (tgt == "zh") " simplifié" else ""} (l'application est en ${Languages.nameFr(src).lowercase()}).\n\n" +

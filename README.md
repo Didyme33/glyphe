@@ -57,23 +57,24 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
 | 📷 **Open** | A photo from the gallery, a new shot, or an image shared from any app (“Read the text”). |
 | ✋ **Select on the image** | Long-press a word, drag the handles; the selection follows reading order, line by line, column by column. |
 | 📋 **Copy** | The selection, or *Copy all*; broken lines and hyphenations are joined back (adjustable). |
-| 🌐 **Translate the selection** | *Translate* in the selection menu: the translation is laid on the image at once. *Translated text*, at the bottom, opens the sheet: the text to copy or share, and the choice between Bergamot and Gemma. |
+| 🌐 **Translate the selection** | *Translate* in the selection menu: the translation is laid on the image at once. If Gemma is installed, it then takes over block by block; one tap goes back to Bergamot. *Translated text*, at the bottom, opens the sheet: the text to copy or share. |
 | 🖼️ **Translate the image** | The *Translate* tile: each block written in another language is covered by its translation, in the paper and ink colors of the image; *Original* to compare. Blocks already in the target language, prices and names stay as they are. |
 | 💬 **Translate in your other apps** | Select some text in a web page or a message, then *Translate* (sometimes behind *⋮*): the translation opens over the page. In a field you can edit, *Replace* puts it in place of your text. An app without this menu can share its text to Glyphe. |
-| 📱 **Translate a screen, live** | Choose an app: its text is replaced by the translation, right in place, and you keep using the app as usual. A floating button shows the original, changes the languages or stops. Bergamot translates at once; if Gemma is installed, the same button can have it refine the text when the screen is still. Requires Android 14. |
+| 📱 **Translate a screen, live** | Choose an app: its text is replaced by the translation, right in place, and you keep using the app as usual. A floating button shows the original, changes the languages or stops. Bergamot translates at once; if Gemma is installed, it refines the text when the screen is still (the same button turns this off). Requires Android 14. |
 | ✍️ **Translate text** | From the home screen: type or paste, the translation follows as you type; one button swaps the languages. |
 | 📄 **Extracted text** | The full text in a sheet, to copy or share. |
 | 🕘 **Recent** | The last images read, reopened in one tap. |
-| ⚙️ **Settings** | Interface language, reading engine, timed measurements and a detailed report to copy; *Compare ×5* to pit the engines against each other on a real image; downloaded translation models (standalone version). |
+| ⚙️ **Settings** | Interface language, *Gemma first* or *Bergamot only*, reading engine, timed measurements and a detailed report to copy; *Compare ×5* to pit the engines against each other on a real image; downloaded translation models (standalone version). |
 | 🇬🇧🇫🇷 **English or French** | The interface is in French on a phone set to French, in English otherwise; either can be forced in the settings. The translation's target language follows the interface until you pick one. |
 
 Two reading engines: **ML Kit v2** (default, fast) and **PaddleOCR** PP-OCRv5 (the most accurate).
 Chinese is read by PaddleOCR, on its own.
 Translation uses [Bergamot](https://browser.mt/) (the engine of Firefox Translations): 13
 languages (FR EN ES DE IT PT NL PL CS SK UK RU ZH; on images, Ukrainian and Russian can only be
-target languages), source language guessed. **Gemma 4
-E2B** can translate the selection more naturally. On a phone with a Tensor G6, a Gemma made for its
-AI chip (3.5 GB) answers almost twice as fast.
+target languages), source language guessed. If **Gemma 4
+E2B** is installed, it goes first (on the Tensor G6 of a Pixel 11, with a Gemma made for that chip, 3.5 GB, almost
+twice as fast; otherwise on the processor), and Bergamot takes over if it fails. Bergamot keeps Czech, Slovak and
+anything into Ukrainian, where it does better.
 
 ### Privacy
 
@@ -141,14 +142,14 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 | 📷 **Ouvrir** | Une photo de la galerie, une prise de vue, ou une image partagée depuis n'importe quelle app (« Lire le texte »). |
 | ✋ **Sélectionner sur l'image** | Appui long sur un mot, poignées à faire glisser ; la sélection suit l'ordre de lecture, ligne par ligne, colonne par colonne. |
 | 📋 **Copier** | La sélection, ou *Copier tout* ; les lignes coupées et les césures sont recollées (réglable). |
-| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager, et le choix entre Bergamot et Gemma. Sur un téléphone à puce Tensor G6, un Gemma fait pour sa puce d'IA (3,5 Go) répond presque deux fois plus vite. |
+| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. Si Gemma est installé, il reprend ensuite bloc par bloc ; un appui revient à Bergamot. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager. Sur le Tensor G6 d'un Pixel 11, un Gemma fait pour cette puce (3,5 Go) répond presque deux fois plus vite. |
 | 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 💬 **Traduire dans vos autres applis** | Sélectionnez du texte dans une page web ou un message, puis *Traduire* (parfois derrière *⋮*) : la traduction s'ouvre par-dessus la page. Dans un champ modifiable, *Remplacer* la met à la place de votre texte. Une appli sans ce menu peut partager son texte vers Glyphe. |
-| 📱 **Traduire un écran en direct** | Choisissez une appli : la traduction prend la place de son texte, et l'appli s'utilise comme d'habitude. Un bouton flottant montre l'original, change les langues ou arrête. Bergamot traduit tout de suite ; si Gemma est installé, le même bouton permet de lui faire affiner le texte quand l'écran s'arrête. À partir d'Android 14. |
+| 📱 **Traduire un écran en direct** | Choisissez une appli : la traduction prend la place de son texte, et l'appli s'utilise comme d'habitude. Un bouton flottant montre l'original, change les langues ou arrête. Bergamot traduit tout de suite ; si Gemma est installé, il affine le texte quand l'écran s'arrête (le même bouton permet de le couper). À partir d'Android 14. |
 | ✍️ **Traduire du texte** | Depuis l'accueil : écrire ou coller, la traduction suit la frappe ; un bouton inverse les langues. |
 | 📄 **Texte extrait** | Le texte complet dans une feuille, à copier ou partager. |
 | 🕘 **Récents** | Les dernières images lues, rouvertes en un geste. |
-| ⚙️ **Réglages** | Langue de l'interface, choix du moteur de lecture, mesures chronométrées et rapport détaillé à copier ; *Comparer ×5* pour départager les moteurs sur une vraie image. |
+| ⚙️ **Réglages** | Langue de l'interface, *Gemma d'abord* ou *Bergamot seul*, choix du moteur de lecture, mesures chronométrées et rapport détaillé à copier ; *Comparer ×5* pour départager les moteurs sur une vraie image. |
 | 🇫🇷🇬🇧 **Français ou anglais** | L'interface est en français sur un téléphone en français, en anglais sinon ; l'un ou l'autre peut être imposé dans les réglages. La langue d'arrivée de la traduction suit l'interface tant qu'on n'en a pas choisi une. |
 
 Interface sombre, un seul accent : le jaune surligneur.
@@ -189,6 +190,8 @@ Même moteur et mêmes modèles que **Touche** : [Bergamot](https://browser.mt/)
 - **Texte d'une autre appli, écrit ou collé** : langue reconnue aux suites de lettres (`translate/TextLanguage.kt`, mêmes profils que Verbatim), 358 textes FLEURS sur 360, 293 sur 360 avec deux mots seulement. On lit dans sa langue ; ce qu'on écrit dans sa langue part vers l'anglais, ou vers la dernière langue choisie (`translate/Direction.kt`). Lignes, retraits et espaces sont rendus tels quels (`translate/TextParts.kt`).
 - **Menu de sélection** : `TranslateActivity` répond à `PROCESS_TEXT`. Chromium 124 annonçait « modifiable » à l'envers, d'où un *Remplacer* mal placé dans un vieux navigateur ; c'est corrigé dans Chromium depuis.
 - **Modèle manquant** : avec Réserve, un bouton ouvre sa feuille (« Glyphe demande un modèle ») ; en version autonome, *Télécharger* lance le téléchargement (progression, *Annuler*, reprise après une coupure, notification si on quitte l'appli). Dans les deux cas, la traduction repart seule dès que le modèle est là. Les modèles téléchargés se suppriment dans Réglages › Modèles de traduction.
+- **Gemma d'abord** (v0.12, réglable) : celui du Tensor G6, sinon l'ordinaire, sinon Bergamot. Sur une image, Bergamot se pose tout de suite et Gemma reprend par paquets de blocs numérotés (`translateBlocks`) ; un bloc oublié repart seul, et ce qui échoue garde la traduction de Bergamot. Un texte trop long pour une demande part en quatre morceaux au plus.
+- **Bergamot garde le tchèque, le slovaque et ce qui part vers l'ukrainien** (`GemmaTranslator.suits`), sauf si l'on touche *Gemma*. Mesuré sur PC avec le Gemma ordinaire, 12 phrases FLEURS par sens, chrF Gemma / Bergamot : cs→fr 50/62, fr→cs 42/55, cs→en 57/68, sk→en 56/64, en→sk 41/63, fr→uk 45/51. Dans les 16 autres sens mesurés (dont en→uk), l'écart va de −3,5 à +0,9.
 - **Sur l'image** : on traduit bloc par bloc (une phrase ne traverse pas deux colonnes), puis la traduction est **habillée mot à mot dans les lignes d'origine**, à la plus grande taille commune qui tient (jusqu'à 10 % de resserrement). Le papier est la médiane des couleurs autour de la ligne, l'encre celle des pixels qui s'en écartent le plus. Les titres en capitales sont traduits en minuscules puis remis en capitales (Bergamot les traduit mal tels quels).
 - **Un écran en direct** (`live/`) : `LiveService` reçoit l'image d'une seule appli (`MediaProjection`), `Motion` attend que ce qui a changé se calme, seules les lignes touchées sont relues, et `Layer` pose les traductions. Android ne laisse les touchers traverser un calque qu'à 80 % d'opacité au plus : le calque est calculé d'après l'image qu'il recouvre, `(voulu − 0,2 × dessous) / 0,8`, pour que l'original ne se voie pas au travers. C'est pourquoi un fond blanc devient gris clair sous une traduction. Partagé en entier, l'écran contiendrait la traduction elle-même : Glyphe reconnaît ce cas et s'arrête.
 - Bergamot tourne dans le processus de Glyphe, sur un seul fil ; la couche native `reserve_fs.c` (reprise de Touche) lui présente les fichiers prêtés sous `/reserve/<modèle>/…`.
