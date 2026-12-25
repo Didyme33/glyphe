@@ -31,9 +31,12 @@ object Languages {
     /** Le nom en français, quelle que soit l'interface : pour la consigne donnée à Gemma. */
     fun nameFr(code: String) = NAMES[code] ?: code.uppercase()
 
+    /** « de l’anglais vers le français », quelle que soit l'interface. */
+    fun pairFr(src: String, tgt: String) = "${from(src)} vers ${to(tgt)}"
+
     /** « de l'anglais vers le français » / « English to French » */
     fun pair(src: String, tgt: String) =
-        if (Lang.french) "${from(src)} vers ${to(tgt)}" else "${name(src)} to ${name(tgt)}"
+        if (Lang.french) pairFr(src, tgt) else "${name(src)} to ${name(tgt)}"
 
     private fun article(code: String) = if (nameFr(code).first().lowercaseChar() in "aeiouy") "l’" else "le "
     private fun from(code: String) = nameFr(code).lowercase().let { if (article(code) == "l’") "de l’$it" else "du $it" }

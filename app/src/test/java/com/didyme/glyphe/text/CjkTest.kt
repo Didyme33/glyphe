@@ -51,6 +51,15 @@ class CjkTest {
         assertEquals(listOf(0 to "Panier", 1 to "Payer 28 ¥", 11 to "Fin"), GemmaTranslator.numbered("1. Panier\n\n2) Payer 28 ¥\nvoilà\n12、Fin"))
     }
 
+    /** Sans ce rappel, Gemma laissait des phrases espagnoles et portugaises telles quelles. */
+    @Test fun `la consigne de Gemma finit par la langue d'arrivée`() {
+        val p = GemmaTranslator.prompt("Hola.", "es", "fr", photo = false)
+        assertEquals("Traduis ce texte de l’espagnol vers le français. \n\nTexte en espagnol :\nHola.\n\nTraduction en français :", p)
+        assertTrue(GemmaTranslator.prompt("Bonjour", "fr", "zh").startsWith("Traduis ce texte du français vers le chinois simplifié. Il vient d'une photo"))
+        assertTrue(GemmaTranslator.prompt("Bonjour", "fr", "zh").endsWith("Traduction en chinois simplifié :"))
+        assertEquals("Traduis ce texte en français (il est sans doute en chinois). \n\nTexte :\n你好", GemmaTranslator.prompt("你好", "zh", "fr", photo = false))
+    }
+
     @Test fun `un caractère chinois est un mot, à sa place`() {
         val zh = Ctc.charsetOf(File("src/main/assets/paddle/zh_dict.txt").readText())
         assertEquals(18385, zh.size)

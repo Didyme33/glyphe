@@ -166,9 +166,19 @@ class GemmaTranslator private constructor(context: Context) {
             NUMBERED.find(l)?.let { it.groupValues[1].toInt() - 1 to it.groupValues[2].trim() }
         }
 
-        fun prompt(text: String, src: String, tgt: String, photo: Boolean = true) =
-            "Traduis ce texte en ${Languages.nameFr(tgt).lowercase()}${if (tgt == "zh") " simplifié" else ""} (il est sans doute en ${Languages.nameFr(src).lowercase()}). " +
-                (if (photo) "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la." else "") + "\n\nTexte :\n$text"
+        /**
+         * La langue d'arrivée est redite après le texte. Sans cela, Gemma se laissait porter par celle qu'il venait
+         * de lire : 4 phrases espagnoles sur 25 et 2 portugaises rendues sans être traduites, aucune depuis.
+         * Le chinois n'avait pas ce défaut, et ce rappel n'y améliore rien : il garde la consigne d'avant.
+         */
+        fun prompt(text: String, src: String, tgt: String, photo: Boolean = true): String {
+            val from = Languages.nameFr(src).lowercase()
+            val to = Languages.nameFr(tgt).lowercase() + if (tgt == "zh") " simplifié" else ""
+            val cut = if (photo) "Il vient d'une photo : une phrase peut être coupée en fin de ligne, recolle-la." else ""
+            if (src == "zh") return "Traduis ce texte en $to (il est sans doute en $from). $cut\n\nTexte :\n$text"
+            return "Traduis ce texte ${Languages.pairFr(src, tgt)}${if (tgt == "zh") " simplifié" else ""}. $cut" +
+                "\n\nTexte en $from :\n$text\n\nTraduction en $to :"
+        }
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */
         fun clean(out: String): String {
