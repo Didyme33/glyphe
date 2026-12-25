@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
@@ -28,6 +30,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import com.didyme.glyphe.L
@@ -70,14 +73,20 @@ data class LiveState(
     val refining: Boolean = false,
     /** La paire choisie n'est pas installée. */
     val missing: Boolean = false,
+    /** Tout l'écran est partagé, pas une seule appli. */
+    val whole: Boolean = false,
     /** Ce qui empêche de traduire cet écran (capture interdite, écran partagé). */
     val problem: String? = null,
 )
 
 /**
  * La traduction d'un écran en direct. Android prête l'image d'une seule appli, choisie par
- * l'utilisateur ; Glyphe y lit le texte quand elle s'arrête de bouger, le traduit et pose la
+ * l'utilisateur, ou de tout l'écran ; Glyphe y lit le texte quand elle s'arrête de bouger, le traduit et pose la
  * traduction par-dessus. Les touchers vont à l'appli.
+ *
+ * Tout l'écran partagé ([whole]), l'image contient aussi ce que Glyphe y pose. Il sait exactement quoi :
+ * il remet à la place de ses plaques ce qu'il avait lu dessous ([clean]), et annonce à [Motion] ce que
+ * chaque point va devenir ([announce]). Rien ne clignote, et la traduction ne se relit pas elle-même.
  *
  * Rien n'est écrit : l'image lue remplace la précédente en mémoire, et les traductions déjà faites
  * (gardées pour ne pas les refaire) disparaissent avec le service.
@@ -124,6 +133,14 @@ class LiveService : Service() {
     private val fast = memory()
     private val fine = memory()
     private lateinit var layer: Layer
+    /** Tout l'écran est partagé, et non une seule appli. */
+    private var whole = false
+    /** Les plaques affichées en ce moment. */
+    private var plates: List<Plate> = emptyList()
+    /** Celles qu'une autre vient de remplacer, et quand. */
+    private var fading: List<Pair<Long, Plate>> = emptyList()
+    /** Des images sont passées sans être comparées. */
+    private var unseen = false
 
     private fun memory() = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 1500
@@ -144,22 +161,24 @@ class LiveService : Service() {
         // Au plus ce qu'Android accepte pour laisser passer les touchers.
         opacity = getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch.coerceIn(0.5f, 1f)
         layer = Layer(opacity)
-        state = MutableStateFlow(LiveState(settings.liveSrc, settings.liveTgt))
+        whole = intent.getBooleanExtra(WHOLE, false)
+        state = MutableStateFlow(LiveState(settings.liveSrc, settings.liveTgt, whole = whole))
         val p = try { getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, grant)!! } catch (e: Exception) { finish(); return START_NOT_STICKY }
         projection = p
         p.registerCallback(callback, handler)
         val b = bounds()
         frameW = b.width(); frameH = b.height()
+        statusBar = statusBarHeight()
         val r = newReader()
         reader = r
         display = p.createVirtualDisplay("Glyphe", frameW, frameH, resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler)
         windows = LiveWindows(this, state, opacity, LiveWindows.Actions(
             stop = ::finish,
-            original = { state.update { it.copy(original = !it.original) }; windows?.refresh() },
+            original = { state.update { it.copy(original = !it.original) }; windows?.refresh(); scope.launch { announce(plates, plates, false) } },
             gemma = { on -> state.value.let { if (GemmaTranslator.suits(it.src, it.tgt)) settings.liveGemma = on }; scope.launch { state.update { it.copy(gemma = on) }; refine?.cancel(); refine = null; repaint(state.value); if (on) refine(state.value) } },
             languages = { src, tgt -> if (src != null) { settings.liveSrc = src; settings.liveTgt = tgt; scope.launch { fast.clear(); fine.clear(); state.update { it.copy(src = src, tgt = tgt, gemma = it.gemmaInstalled && byGemma(src, tgt)) }; again() } } },
             pairState = { src, tgt -> if (translator.missing(src, tgt).isEmpty()) L("prêt", "ready") else com.didyme.glyphe.ui.mo(translator.sizeOf(translator.missing(src, tgt))) },
-            open = { openGlyphe(null) },
+            open = ::openGlyphe,
         )).also { it.show() }
         running.value = true
         scope.launch {
@@ -206,6 +225,7 @@ class LiveService : Service() {
         val b = bounds()
         if (b.width() != frameW || b.height() != frameH) {
             frameW = b.width(); frameH = b.height()
+            statusBar = statusBarHeight()
             image?.close(); image = null
             val r = newReader()
             display?.resize(frameW, frameH, resources.displayMetrics.densityDpi)
@@ -217,7 +237,7 @@ class LiveService : Service() {
         }
         again()
         val c = content
-        val part = c != null && (abs(c.first - frameW) > 2 || abs(c.second - frameH) > 2)
+        val part = !whole && c != null && (abs(c.first - frameW) > 2 || abs(c.second - frameH) > 2)
         state.update { it.copy(problem = if (part) L("Mettez l’appli en plein écran", "Make the app full screen") else null) }
     }
 
@@ -239,10 +259,18 @@ class LiveService : Service() {
         if (next != null) {
             image?.close()
             image = next
-            if (sharesWholeScreen(next)) { refuse(); return }
-            motion.feed(samples(next), now)?.let(::moved)
+            unseen = true
+            // Tout l'écran a été choisi dans la fenêtre d'Android.
+            if (!whole && sharesWholeScreen(next)) { whole = true; content = null; state.update { it.copy(whole = true, problem = null) }; again() }
         }
-        if (image != null && reading?.isActive != true && motion.ready(now)) read(now)
+        val im = image ?: return
+        if (whole && windows?.busy(now) == true) return
+        if (unseen) {
+            // Une case tue le reste jusqu'à ce qu'elle soit posée : l'image est alors à revoir.
+            unseen = whole && !motion.settled(now)
+            motion.feed(samples(im), now)?.let(::moved)
+        }
+        if (reading?.isActive != true && motion.ready(now)) read(now)
     }
 
     /** Un point sur [Motion.COLS] × [Motion.ROWS], pris directement dans la mémoire de l'image. */
@@ -250,12 +278,14 @@ class LiveService : Service() {
         val p = im.planes[0]
         val buf = p.buffer
         val out = ByteArray(Motion.COLS * Motion.ROWS)
+        val masks = masks()
         var o = 0
         for (y in 0 until Motion.ROWS) {
             val row = (y * 2 + 1) * im.height / (2 * Motion.ROWS) * p.rowStride
             for (x in 0 until Motion.COLS) {
-                val i = row + (x * 2 + 1) * im.width / (2 * Motion.COLS) * p.pixelStride
-                out[o++] = (((buf.get(i).toInt() and 255) + 2 * (buf.get(i + 1).toInt() and 255) + (buf.get(i + 2).toInt() and 255)) shr 2).toByte()
+                val px = (x * 2 + 1) * im.width / (2 * Motion.COLS)
+                val i = row + px * p.pixelStride
+                if (masks.any { it.contains(px, (y * 2 + 1) * im.height / (2 * Motion.ROWS)) }) out[o++] = 0 else out[o++] = (((buf.get(i).toInt() and 255) + 2 * (buf.get(i + 1).toInt() and 255) + (buf.get(i + 2).toInt() and 255)) shr 2).toByte()
             }
         }
         return out
@@ -265,12 +295,71 @@ class LiveService : Service() {
         val many = tiles.count { it } > Motion.TILES * 35 / 100
         if (many) { reading?.cancel(); refine?.cancel(); refine = null; era++ }
         val kept = if (many) emptyList() else shown.filterNot { p -> p.lines.any { Motion.touches(tiles, it, frameW, frameH) } }
-        if (kept.size != shown.size) { shown = kept; windows?.keep(kept.toSet()) }
+        if (kept.size != shown.size) {
+            shown = kept
+            val keep = kept.toSet()
+            windows?.keep(keep)
+            val (stay, gone) = plates.partition { it.passage in keep }
+            plates = stay
+            // Tout a bougé : l'image dira d'elle-même ce qu'il en est.
+            if (!many) announce(gone, emptyList(), true)
+        }
     }
 
+    // --- Tout l'écran : Glyphe dans l'image --------------------------------------------------------
+
+    /** Ce qui ne se regarde pas : la barre d'état (l'heure, les icônes) et notre bouton. */
+    private fun masks(): List<Rect> = if (!whole) emptyList() else listOfNotNull(Rect(0, 0, frameW, statusBar), button())
+
+    private fun button(): Rect? = windows?.buttonBounds()?.let { r -> Rect(r).apply { val m = (6 * resources.displayMetrics.density).toInt(); inset(-m, -m) } }
+
+    /** La hauteur de la barre d'état, relue quand l'écran tourne. */
+    private var statusBar = 0
+
+    private fun statusBarHeight() = getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+
+    /** Dit à [Motion] ce que l'image va montrer là où des plaques partent ([gone]) et arrivent ([come]). */
+    private fun announce(gone: List<Plate>, come: List<Plate>, reread: Boolean) {
+        val b = under
+        if (!whole || b == null || gone.isEmpty() && come.isEmpty()) return
+        val at = ArrayList<Int>(); val to = ArrayList<Byte>()
+        val hidden = state.value.original
+        val masks = masks()
+        for (y in 0 until Motion.ROWS) for (x in 0 until Motion.COLS) {
+            val px = (x * 2 + 1) * frameW / (2 * Motion.COLS)
+            val py = (y * 2 + 1) * frameH / (2 * Motion.ROWS)
+            fun on(p: Plate) = px >= p.x && px < p.right && py >= p.y && py < p.bottom
+            val new = come.firstOrNull(::on)
+            if (new == null && gone.none(::on) || masks.any { it.contains(px, py) }) continue
+            val c = b.getPixel(px, py)
+            at += y * Motion.COLS + x
+            to += luma(if (new == null || hidden) c else Layer.shown(new.bitmap.getPixel(px - new.x, py - new.y), c, opacity))
+        }
+        motion.own(at.toIntArray(), to.toByteArray(), SystemClock.elapsedRealtime(), reread)
+        unseen = true
+    }
+
+    private fun luma(c: Int) = (((c shr 16 and 255) + 2 * (c shr 8 and 255) + (c and 255)) shr 2).toByte()
+
+    /** L'écran sans Glyphe : sous nos plaques, ce qui y était ; à la place du bouton et de l'heure, un aplat. */
+    private fun clean(b: Bitmap) {
+        val canvas = Canvas(b)
+        val before = under
+        val now = SystemClock.elapsedRealtime()
+        // Une plaque remplacée à l'instant est peut-être encore dans l'image.
+        fading = fading.filter { now - it.first < Motion.SETTLE }
+        if (before != null && !state.value.original) for (p in plates + fading.map { it.second }) Rect(p.x, p.y, p.right, p.bottom).let { canvas.drawBitmap(before, it, it, null) }
+        for (r in masks()) {
+            flat.color = b.getPixel(r.left.coerceIn(0, frameW - 1), (if (r.top <= 0) r.bottom else r.top).coerceIn(0, frameH - 1))
+            canvas.drawRect(r, flat)
+        }
+    }
+
+    private val flat = Paint()
+
     /**
-     * Écran entier partagé : notre propre bouton est dans l'image, et la traduction s'y lirait
-     * elle-même. On le reconnaît à ses couleurs, à l'endroit où il est posé.
+     * Écran entier partagé : notre propre bouton est dans l'image. On le reconnaît à ses couleurs, à
+     * l'endroit où il est posé.
      */
     private fun sharesWholeScreen(im: Image): Boolean {
         val r = windows?.buttonBounds() ?: return false
@@ -285,11 +374,6 @@ class LiveService : Service() {
             if (abs(c[0] - 0x0C) < 6 && abs(c[1] - 0x0C) < 6 && abs(c[2] - 0x0B) < 6) dark++
         }
         return accent * 100 > n && dark * 100 > 45 * n
-    }
-
-    private fun refuse() {
-        openGlyphe(L("Vous avez partagé tout l’écran. Recommencez et gardez « Une seule appli ».", "You shared the whole screen. Start again and keep “A single app”."))
-        main.post(::finish)
     }
 
     // --- Lire et traduire -----------------------------------------------------------------------
@@ -309,6 +393,8 @@ class LiveService : Service() {
         val touched = motion.read(now)
         val mine = era
         val b = bitmap(im)
+        if (whole) clean(b)
+        val button = if (whole) button() else null
         val w = frameW
         val h = frameH
         val s = state.value
@@ -321,7 +407,7 @@ class LiveService : Service() {
                     chinese.value.recognize(b, m).also { if (era == mine) lines = m.lines }
                 } else latin.value.recognize(b)
                 val t1 = SystemClock.elapsedRealtime()
-                val found = Overlay.passages(run.layout).filter { translatable(it.source, s.src, s.tgt) }
+                val found = Overlay.passages(run.layout).filter { p -> translatable(p.source, s.src, s.tgt) && (button == null || p.lines.none { hits(it, button) }) }
                 val todo = found.map { it.source }.distinct().filter { it !in fast }
                 translator.translate(todo, s.src, s.tgt).forEachIndexed { i, t -> fast[todo[i]] = tidy(todo[i], t) }
                 if (era != mine) return@launch
@@ -343,6 +429,9 @@ class LiveService : Service() {
             }
         }
     }
+
+    /** À moitié sous le bouton : la phrase serait lue avec un trou. */
+    private fun hits(q: Quad, r: Rect) = q.corners.let { c -> c.minOf { it.x } < r.right && c.maxOf { it.x } > r.left && c.minOf { it.y } < r.bottom && c.maxOf { it.y } > r.top }
 
     private fun translatable(t: String, src: String, tgt: String) =
         if (src == "zh") t.any(Cjk::isHan) else LanguageGuess.hasWords(t) && !ADDRESS.matches(t) && LanguageGuess.guess(t) != tgt
@@ -412,15 +501,19 @@ class LiveService : Service() {
         }
     }
 
-    private fun put(passages: List<Passage>, plates: List<Plate>) {
+    private fun put(passages: List<Passage>, new: List<Plate>) {
         shown = passages
-        windows?.plates(plates)
+        windows?.plates(new)
+        val (same, changed) = new.partition { n -> plates.any { it.x == n.x && it.y == n.y && it.bitmap.sameAs(n.bitmap) } }
+        val replaced = plates.filterNot { p -> same.any { it.x == p.x && it.y == p.y && it.bitmap.sameAs(p.bitmap) } }
+        if (whole) SystemClock.elapsedRealtime().let { now -> fading = fading.filter { now - it.first < Motion.SETTLE } + replaced.map { now to it } }
+        announce(replaced, changed, false)
+        plates = new
     }
 
     // --- Vie du service -------------------------------------------------------------------------
 
-    private fun openGlyphe(message: String?) {
-        notice.value = message
+    private fun openGlyphe() {
         startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.LIVE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -461,6 +554,7 @@ class LiveService : Service() {
 
     companion object {
         const val GRANT = "accord"
+        private const val WHOLE = "ecran-entier"
 
         /** Une adresse web ou de courriel se montre telle quelle : traduite, elle tromperait.
          * Les icônes voisines d'une barre d'adresse se lisent comme des signes isolés. */
@@ -470,12 +564,10 @@ class LiveService : Service() {
         private const val ID = 7
 
         val running = MutableStateFlow(false)
-        /** Ce que l'écran « Traduire un écran » doit dire au retour. */
-        val notice = MutableStateFlow<String?>(null)
 
-        fun start(ctx: Context, grant: Intent) {
-            notice.value = null
-            ctx.startForegroundService(Intent(ctx, LiveService::class.java).putExtra(GRANT, grant))
+        /** [whole] : tout l'écran a été demandé à Android, et non une seule appli. */
+        fun start(ctx: Context, grant: Intent, whole: Boolean) {
+            ctx.startForegroundService(Intent(ctx, LiveService::class.java).putExtra(GRANT, grant).putExtra(WHOLE, whole))
         }
 
         fun stop(ctx: Context) { ctx.startService(Intent(ctx, LiveService::class.java).setAction(STOP)) }

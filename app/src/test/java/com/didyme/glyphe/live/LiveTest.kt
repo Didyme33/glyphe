@@ -51,6 +51,39 @@ class MotionTest {
         }
         assertEquals(2, reads)
     }
+
+    private fun at(vararg p: Pair<Int, Int>) = p.map { (x, y) -> y * Motion.COLS + x }.toIntArray()
+
+    @Test fun `ce que Glyphe pose ne se relit pas`() {
+        val m = Motion()
+        m.feed(screen(), 0); m.read(400); m.done(false)
+        m.own(at(*word), ByteArray(3) { 200.toByte() }, 1000, false)
+        // Pas encore posé, puis posé.
+        assertNull(m.feed(screen(), 1050))
+        assertNull(m.feed(screen(*word), 1200))
+        assertFalse(m.settled(1200))
+        assertNull(m.feed(screen(*word), 1400))
+        assertTrue(m.settled(1400))
+        assertFalse(m.ready(9000))
+    }
+
+    @Test fun `un changement survenu sous une plaque se voit une fois la plaque posée`() {
+        val m = Motion()
+        m.feed(screen(), 0); m.read(400); m.done(false)
+        m.own(at(*word), ByteArray(3) { 200.toByte() }, 1000, false)
+        assertNull(m.feed(screen(*word, v = 90), 1200))
+        assertEquals(1, m.feed(screen(*word, v = 90), 1400)!!.count { it })
+    }
+
+    @Test fun `une plaque retirée fait relire sa place`() {
+        val m = Motion()
+        m.feed(screen(*word), 0); m.read(400); m.done(false)
+        m.own(at(*word), ByteArray(3), 1000, true)
+        assertNull(m.feed(screen(), 1400))
+        assertTrue(m.ready(1400))
+        m.read(1400); m.done(false)
+        assertFalse(m.ready(9000))
+    }
 }
 
 class CompensateTest {
@@ -74,5 +107,14 @@ class AddressTest {
     @Test fun `une adresse ne se traduit pas`() {
         for (a in listOf("localhost:8799/en.html", "example.com", "me@example.com", "https://a.b/c", "t localhost:8799/en.html +")) assertTrue(a, LiveService.ADDRESS.matches(a))
         for (t in listOf("Pay now", "Done.", "Hello", "See example.com for help", "Go to example.com")) assertFalse(t, LiveService.ADDRESS.matches(t))
+    }
+
+    @Test fun `ce que l'écran montre d'une plaque est la couleur voulue`() {
+        val under = 0xFFF0F0F0.toInt()
+        for (wanted in listOf(0xFFE8E8E8.toInt(), 0xFF404040.toInt())) {
+            val c = Layer.shown(Layer.compensate(wanted, under, 0.8f), under, 0.8f)
+            for (s in listOf(0, 8, 16)) assertTrue(kotlin.math.abs((c shr s and 255) - (wanted shr s and 255)) <= 1)
+        }
+        assertEquals(under, Layer.shown(0, under, 0.8f))
     }
 }

@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -48,6 +50,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -76,10 +81,9 @@ fun LiveRoute(vm: LiveViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val s by vm.state.collectAsStateWithLifecycle()
     val running by LiveService.running.collectAsStateWithLifecycle()
-    val notice by LiveService.notice.collectAsStateWithLifecycle()
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val grant = r.data
-        if (r.resultCode == Activity.RESULT_OK && grant != null) LiveService.start(ctx, grant)
+        if (r.resultCode == Activity.RESULT_OK && grant != null) LiveService.start(ctx, grant, s.whole)
     }
     val reserve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refresh() }
     val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refresh() }
@@ -105,24 +109,27 @@ fun LiveRoute(vm: LiveViewModel, onBack: () -> Unit) {
     }
     CompositionLocalProvider(LocalDownloads provides s.downloads.takeIf { vm.downloads != null }) {
         LiveScreen(
-            s, running, notice, actions, canSwap = vm.canSwap, onSwap = vm::swap,
+            s, running, actions, canSwap = vm.canSwap, onSwap = vm::swap,
             onAllow = {
                 try { overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
                 catch (e: ActivityNotFoundException) { Toast.makeText(ctx, L("Réglage introuvable", "Setting not found"), Toast.LENGTH_SHORT).show() }
             },
+            onWhole = vm::setWhole,
             onStart = {
-                capture.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice()))
+                capture.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(
+                    if (s.whole) MediaProjectionConfig.createConfigForDefaultDisplay() else MediaProjectionConfig.createConfigForUserChoice(),
+                ))
             },
             onStop = { LiveService.stop(ctx) },
-            onBack = { LiveService.notice.value = null; onBack() },
+            onBack = onBack,
         )
     }
 }
 
 @Composable
 fun LiveScreen(
-    s: LivePrep, running: Boolean, notice: String?, actions: TrActions, canSwap: Boolean,
-    onSwap: () -> Unit, onAllow: () -> Unit, onStart: () -> Unit, onStop: () -> Unit, onBack: () -> Unit,
+    s: LivePrep, running: Boolean, actions: TrActions, canSwap: Boolean,
+    onSwap: () -> Unit, onWhole: (Boolean) -> Unit, onAllow: () -> Unit, onStart: () -> Unit, onStop: () -> Unit, onBack: () -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
     Column(
@@ -135,21 +142,27 @@ fun LiveScreen(
             Text(L("Traduire un écran", "Translate a screen"), style = T.Title)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (notice != null) Text(
-                notice, style = T.Small.copy(color = G.OnAccent),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.Accent).padding(horizontal = 16.dp, vertical = 12.dp),
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { PairChip(s.pair, { picking = true }) }
                 if (canSwap) RoundIconButton(Ic.Swap, L("Inverser les langues", "Swap languages"), onSwap, bg = G.Surf2)
             }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(G.Surf)) {
+                Scope(L("Une seule appli", "A single app"), L("Le reste de l’écran n’est pas lu.", "The rest of the screen isn’t read."), Ic.Screen, !s.whole) { onWhole(false) }
+                Hairline()
+                Scope(L("Tout l’écran", "The whole screen"), L("Suit l’appli du moment, même si vous en changez ou en affichez deux.", "Follows the current app, even when you switch or show two."), Ic.Screens, s.whole) { onWhole(true) }
+            }
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(G.Surf).padding(horizontal = 18.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(G.Surf).padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                val only = L("Une seule appli", "A single app")
-                Step(1, L("Android demande quoi partager : gardez $only.", "Android asks what to share: keep $only."), only)
-                Step(2, L("Choisissez l’appli. La traduction se pose sur son texte.", "Pick the app. The translation is laid over its text."))
+                if (s.whole) {
+                    Step(1, L("Android demande votre accord : acceptez.", "Android asks for your consent: accept."))
+                    Step(2, L("Ouvrez l’appli à traduire. La traduction se pose sur son texte.", "Open the app to translate. The translation is laid over its text."))
+                } else {
+                    val only = L("Une seule appli", "A single app")
+                    Step(1, L("Android demande quoi partager : gardez $only.", "Android asks what to share: keep $only."), only)
+                    Step(2, L("Choisissez l’appli. La traduction se pose sur son texte.", "Pick the app. The translation is laid over its text."))
+                }
                 Step(3, L("Servez-vous de l’appli comme d’habitude. Le bouton Glyphe montre l’original ou arrête.", "Use the app as usual. The Glyphe button shows the original or stops."))
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(G.Surf).padding(horizontal = 18.dp, vertical = 6.dp)) {
@@ -165,15 +178,35 @@ fun LiveScreen(
                 }
             }
             Text(
-                L("Les images de l’écran sont lues sur le téléphone puis oubliées. Une appli qui interdit les captures, comme une banque, ne peut pas être traduite.",
+                if (s.whole) L("Tout ce qui s’affiche est lu, notifications comprises, sur le téléphone, puis oublié. Une appli qui interdit les captures, comme une banque, ne peut pas être traduite.",
+                    "Everything shown is read, notifications included, on the phone, then forgotten. An app that blocks captures, such as a bank, can’t be translated.")
+                else L("Les images de l’écran sont lues sur le téléphone puis oubliées. Une appli qui interdit les captures, comme une banque, ne peut pas être traduite.",
                     "Screen images are read on the phone, then forgotten. An app that blocks captures, such as a bank, can’t be translated."),
                 style = T.Small,
             )
         }
         if (running) SecondaryButton(L("Arrêter la traduction en cours", "Stop the current translation"), onStop, Modifier.fillMaxWidth(), height = 56.dp)
-        else PrimaryButton(L("Choisir l’appli", "Choose the app"), onStart, Modifier.fillMaxWidth(), enabled = s.overlay && s.pair.status == TrStatus.Done)
+        else PrimaryButton(if (s.whole) L("Commencer", "Start") else L("Choisir l’appli", "Choose the app"), onStart, Modifier.fillMaxWidth(), enabled = s.overlay && s.pair.status == TrStatus.Done)
     }
     if (picking) LanguageSheet(s.pair, actions) { picking = false }
+}
+
+/** Quoi traduire : une appli ou tout l'écran. */
+@Composable
+private fun Scope(title: String, note: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 72.dp).tap(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, tint = if (on) G.Accent else G.Ink2, modifier = Modifier.size(24.dp))
+    Spacer(Modifier.width(14.dp))
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = T.Label.copy(fontSize = 16.sp))
+        Text(note, style = T.Small)
+    }
+    Spacer(Modifier.width(14.dp))
+    Box(Modifier.size(22.dp).border(2.dp, if (on) G.Accent else G.Ink3, CircleShape), contentAlignment = Alignment.Center) {
+        if (on) Box(Modifier.size(10.dp).background(G.Accent, CircleShape))
+    }
 }
 
 @Composable
@@ -207,7 +240,8 @@ fun LiveButton(s: LiveState, onClick: () -> Unit, onDrag: (Float, Float) -> Unit
     val text = when {
         s.problem != null -> s.problem
         s.missing -> L("Langue à installer", "Language not installed")
-        s.reading && !s.original -> L("Lecture…", "Reading…")
+        // Tout l'écran partagé, un bouton qui change de taille se ferait relire sans fin.
+        s.reading && !s.original && !s.whole -> L("Lecture…", "Reading…")
         else -> null
     }
     val label = L("Glyphe, traduction de l’écran", "Glyphe, screen translation")

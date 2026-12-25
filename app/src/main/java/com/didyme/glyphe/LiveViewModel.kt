@@ -27,6 +27,8 @@ data class LivePrep(
     val pair: Tr,
     /** Glyphe peut s'afficher par-dessus les autres applis. */
     val overlay: Boolean = false,
+    /** Tout l'écran, plutôt qu'une seule appli. */
+    val whole: Boolean = false,
     val downloads: Map<String, Download> = emptyMap(),
 )
 
@@ -36,7 +38,7 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
     val translator = Translator.get(app)
     val downloads = Autonomy.downloads(app)
 
-    private val _state = MutableStateFlow(LivePrep(pair()))
+    private val _state = MutableStateFlow(LivePrep(pair(), whole = settings.liveWhole))
     val state: StateFlow<LivePrep> = _state
 
     private fun pair() = Tr(null, settings.liveSrc, settings.liveTgt, srcAuto = false)
@@ -60,6 +62,8 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         settings.liveTgt = tgt
         refresh()
     }
+
+    fun setWhole(on: Boolean) { settings.liveWhole = on; _state.update { it.copy(whole = on) } }
 
     /** Une langue qu'on ne sait pas lire à l'écran (russe, ukrainien) ne peut pas devenir celle de départ. */
     val canSwap get() = settings.liveTgt in Languages.READABLE

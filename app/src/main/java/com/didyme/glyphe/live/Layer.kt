@@ -225,6 +225,13 @@ class Layer(private val opacity: Float) {
             return (255 shl 24) or ch(16, 0) or ch(8, 1) or ch(0, 2)
         }
 
+        /** Ce que l'écran montre là où le calque [plate] est posé à l'opacité [a] sur [under]. */
+        fun shown(plate: Int, under: Int, a: Float): Int {
+            val k = a * (plate ushr 24) / 255f
+            fun ch(shift: Int) = (k * (plate shr shift and 255) + (1 - k) * (under shr shift and 255) + 0.5f).toInt().coerceIn(0, 255) shl shift
+            return (255 shl 24) or ch(16) or ch(8) or ch(0)
+        }
+
         /** Le point du calque qui, posé à l'opacité [a] sur [under], montre [wanted]. Les coins transparents le restent. */
         fun compensate(wanted: Int, under: Int, a: Float): Int {
             val alpha = wanted ushr 24

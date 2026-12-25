@@ -19,17 +19,25 @@ class Motion {
     /** Lectures de suite qui n'ont rien donné de neuf dans cette case : un curseur, une horloge. */
     private val noise = IntArray(TILES)
     private var reading = BooleanArray(TILES)
+    /** Jusqu'à quand une case n'est pas regardée : Glyphe vient d'y poser ou d'y retirer quelque chose. */
+    private val quiet = LongArray(TILES)
+    /** Les points dont la valeur a été annoncée par [own], jusqu'à ce qu'on les ait revus. */
+    private val mine = BooleanArray(COLS * ROWS)
+    private var wrong = 0
+    /** Les annonces ne tombent pas juste (le volet des notifications passe devant nos plaques) : on prend l'image telle qu'elle est. */
+    private var trusting = false
 
     /** Un nouveau relevé ([COLS] × [ROWS] points). Rend les cases qui viennent de changer, ou `null`. */
     fun feed(samples: ByteArray, now: Long): BooleanArray? {
         require(samples.size == COLS * ROWS)
         val before = last
+        if (before != null) hush(before, samples, now)
         last = samples
         val changed = BooleanArray(TILES)
         if (before == null) changed.fill(true) else {
             val n = IntArray(TILES)
             for (i in samples.indices) {
-                if (abs((samples[i].toInt() and 255) - (before[i].toInt() and 255)) > 10) n[i / COLS / TILE_H * ACROSS + i % COLS / TILE_W]++
+                if (abs((samples[i].toInt() and 255) - (before[i].toInt() and 255)) > 10) n[tile(i)]++
             }
             for (t in n.indices) changed[t] = n[t] >= if (noise[t] >= 2) TILE_W * TILE_H * 3 / 10 else 2
         }
@@ -38,6 +46,46 @@ class Motion {
         for (t in changed.indices) if (changed[t]) { dirty[t] = true; movedAt[t] = now }
         return changed
     }
+
+    /**
+     * Écran entier partagé : ce que Glyphe pose est dans l'image. Les points [at] vont prendre les valeurs
+     * [values] ; leurs cases ne sont comparées qu'une fois la chose faite, et à ces valeurs-là. Un vrai
+     * changement survenu entre-temps se voit donc encore.
+     */
+    fun own(at: IntArray, values: ByteArray, now: Long, reread: Boolean) {
+        val l = last ?: return
+        for (k in at.indices) {
+            val i = at[k]
+            l[i] = values[k]
+            mine[i] = true
+            val t = tile(i)
+            quiet[t] = now + SETTLE
+            if (reread) { if (dirty.none { it }) firstDirtyAt = now; dirty[t] = true; movedAt[t] = now }
+        }
+    }
+
+    /** Le temps que tout ce que Glyphe a posé soit à l'écran. */
+    fun settled(now: Long) = quiet.all { now >= it }
+
+    /** Garde l'ancienne valeur des cases tues, et vérifie que les annonces tombent juste. */
+    private fun hush(before: ByteArray, samples: ByteArray, now: Long) {
+        var told = 0; var off = 0; var rest = 0; var moved = 0
+        for (i in samples.indices) {
+            if (now < quiet[tile(i)]) { samples[i] = before[i]; continue }
+            val far = abs((samples[i].toInt() and 255) - (before[i].toInt() and 255)) > 10
+            if (mine[i]) { told++; if (far) off++ } else { rest++; if (far) moved++ }
+        }
+        if (told < 40) return
+        // Tout est calme ailleurs, mais nos propres points ne sont pas ce qu'on attendait.
+        if (off * 2 > told && moved * 50 < rest) { if (++wrong >= 2) trusting = true }
+        else if (off * 10 < told) { wrong = 0; trusting = false }
+        for (i in samples.indices) if (mine[i] && now >= quiet[tile(i)]) {
+            mine[i] = false
+            if (trusting) before[i] = samples[i]
+        }
+    }
+
+    private fun tile(i: Int) = i / COLS / TILE_H * ACROSS + i % COLS / TILE_W
 
     private fun calm(t: Int, now: Long) = now - movedAt[t] >= CALM
 
@@ -64,7 +112,7 @@ class Motion {
     }
 
     /** Tout relire (autre langue, écran tourné). */
-    fun reset() { last = null; dirty.fill(true); movedAt.fill(0); noise.fill(0); firstDirtyAt = 0; lastReadAt = Long.MIN_VALUE / 2 }
+    fun reset() { last = null; dirty.fill(true); movedAt.fill(0); noise.fill(0); quiet.fill(0); mine.fill(false); firstDirtyAt = 0; lastReadAt = Long.MIN_VALUE / 2 }
 
     /** Les cases qui bougent encore, ou qui ont changé depuis le début de la lecture. */
     fun unsettled(): BooleanArray = dirty.copyOf()
@@ -79,6 +127,8 @@ class Motion {
         const val TILES = ACROSS * DOWN
         /** Une case immobile depuis ce temps est calme (ms). */
         const val CALM = 350L
+        /** Entre un ordre d'affichage et l'image captée qui le montre (ms), avec de la marge. */
+        const val SETTLE = 300L
         /** Au-delà, on lit le reste sans attendre une case qui bouge toujours (ms). */
         const val RESTLESS = 1500L
 

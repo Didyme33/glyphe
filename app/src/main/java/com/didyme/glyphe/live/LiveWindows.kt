@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -81,6 +82,8 @@ class LiveWindows(
     private var shown = false
     private var closed = false
     @Volatile private var bounds: Rect? = null
+    /** Le panneau est ouvert ou le bouton bouge : sur un écran entier partagé, l'image n'est pas à lire. */
+    @Volatile private var busyUntil = 0L
 
     private fun floating(width: Int, flags: Int) = LayoutParams(
         width, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -106,6 +109,10 @@ class LiveWindows(
 
     fun buttonBounds(): Rect? = bounds
 
+    fun busy(now: Long) = now < busyUntil
+
+    private fun busyFor(ms: Long) { busyUntil = SystemClock.elapsedRealtime() + ms }
+
     fun plates(plates: List<Plate>) { main.post { sheet.set(plates) } }
 
     /** Ne garde que les plaques de ces passages : les autres ont bougé. */
@@ -123,7 +130,7 @@ class LiveWindows(
         val b = wm.maximumWindowMetrics.bounds
         buttonParams.x = (buttonParams.x - dx).toInt().coerceIn(0, (b.width() - button.width).coerceAtLeast(0))
         buttonParams.y = (buttonParams.y - dy).toInt().coerceIn(0, (b.height() - button.height - 48 * density).toInt().coerceAtLeast(0))
-        if (!closed) wm.updateViewLayout(button, buttonParams)
+        if (!closed) { busyFor(400); wm.updateViewLayout(button, buttonParams); button.post(::locate) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -142,12 +149,13 @@ class LiveWindows(
             title = "Glyphe, panneau"
         })
         panel = v
+        busyUntil = Long.MAX_VALUE
         button.visibility = View.GONE
         bounds = null
     }
 
     private fun closePanel() {
-        panel?.let { wm.removeView(it) }
+        panel?.let { wm.removeView(it); busyFor(500) }
         panel = null
         if (sheet.visibility == View.VISIBLE) button.visibility = View.VISIBLE
     }

@@ -90,6 +90,7 @@ object Ic {
     /** Compteur aux trois quarts : l'arc ne touche pas les bords de la grille, rien n'est rogné. */
     val Translate = stroke("M4 5h9", "M8.5 3v2", "M11 5c-.8 3.6-3.3 6.6-6.5 8", "M6.5 8.5c1.2 2 3 3.6 5 4.5", "M13 21l4-10 4 10", "M14.4 17.5h5.2")
     val Screen = stroke("M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M9.5 8h5M9.5 11.5h5M9.5 15h3")
+    val Screens = stroke("M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M4 12h16M8 7.5h8M8 16.5h8")
     val Eye = stroke("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
     val Chevron = stroke("M7 10l5 5 5-5")
     val Forward = stroke("M10 7l5 5-5 5")

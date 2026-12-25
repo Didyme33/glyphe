@@ -43,6 +43,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("screenGemma", gemmaFirst)
         set(v) = prefs.edit().putBoolean("screenGemma", v).apply()
 
+    /** « Traduire un écran » : tout l'écran, ou une seule appli. */
+    var liveWhole: Boolean
+        get() = prefs.getBoolean("screenWhole", false)
+        set(v) = prefs.edit().putBoolean("screenWhole", v).apply()
+
     /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */
     var uiLang: String
         get() = prefs.getString("uiLang", "auto") ?: "auto"
