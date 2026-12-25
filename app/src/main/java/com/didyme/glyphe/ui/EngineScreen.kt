@@ -45,6 +45,7 @@ import com.didyme.glyphe.models.Download
 import com.didyme.glyphe.models.ModelSpec
 import androidx.compose.ui.platform.LocalContext
 import com.didyme.glyphe.ocr.OcrEngine
+import com.didyme.glyphe.translate.GemmaTranslator
 import com.didyme.glyphe.ui.theme.G
 import com.didyme.glyphe.ui.theme.T
 
@@ -66,6 +67,7 @@ fun EngineScreen(
     downloading: Map<String, Download>,
     onDeleteModel: (String) -> Unit,
     onCancelDownload: (String) -> Unit,
+    onDownload: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     Column(
@@ -126,6 +128,11 @@ fun EngineScreen(
                 models.forEachIndexed { i, m ->
                     if (i > 0 || pending.isNotEmpty()) Hairline()
                     ModelRow(m.name, mo(m.sizeBytes), L("Supprimer", "Delete")) { deleting = m }
+                }
+                // Sur un Tensor G6 seulement : le catalogue ne contient ce modèle que là.
+                catalog[GemmaTranslator.CHIP]?.takeIf { it !in models && it.id !in downloading }?.let { m ->
+                    Hairline()
+                    ModelRow(m.name, L("Presque deux fois plus rapide · ", "Almost twice as fast · ") + mo(m.sizeBytes), L("Télécharger", "Download")) { onDownload(m.id) }
                 }
             }
             deleting?.let { m ->

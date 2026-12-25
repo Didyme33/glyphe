@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
                             downloading = s.downloads,
                             onDeleteModel = vm::deleteModel,
                             onCancelDownload = { vm.cancelDownload(listOf(it)) },
+                            onDownload = { vm.download(listOf(it)) },
                             onBack = vm::back,
                         )
                     }

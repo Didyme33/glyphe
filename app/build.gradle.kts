@@ -32,8 +32,8 @@ android {
         applicationId = "com.didyme.glyphe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.10.3"
+        versionCode = 20
+        versionName = "0.11.0"
 
         // Le Pixel est en arm64 ; x86_64 sert à l'émulateur. Les deux autres ABI
         // doubleraient l'APK (la bibliothèque OCR de ML Kit pèse 11 Mo par ABI).
@@ -130,6 +130,8 @@ dependencies {
 
     // Gemma 4 E2B (LiteRT-LM) : traduction de la sélection, modèle emprunté à Réserve.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    // La puce d'IA du Tensor G6 : même version de LiteRT que celle de LiteRT-LM 0.20.1.
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.4.1")
 
     testImplementation(libs.junit)
     // org.json d'Android n'est qu'un bouchon sur la JVM : les tests lisent leurs fixtures avec le vrai.

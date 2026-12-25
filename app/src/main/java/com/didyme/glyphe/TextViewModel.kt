@@ -133,15 +133,15 @@ class TextViewModel(app: Application) : AndroidViewModel(app) {
                 if (downloads == null && !translator.reserveAvailable()) { put(b.copy(status = TrStatus.NoReserve)); return@launch }
                 val t0 = SystemClock.elapsedRealtime()
                 if (useGemma) {
-                    if (!withContext(Dispatchers.IO) { gemma.installed() }) {
-                        put(b.copy(status = TrStatus.Missing, missing = listOf(GemmaTranslator.MODEL), missingBytes = gemma.sizeBytes)); return@launch
+                    withContext(Dispatchers.IO) { if (gemma.installed()) null else gemma.toInstall() }?.let { g ->
+                        put(b.copy(status = TrStatus.Missing, missing = listOf(g.id), missingBytes = g.sizeBytes)); return@launch
                     }
                     var last = 0L
                     val out = gemma.translate(text.trim(), from, to, photo = false) { partial ->
                         val now = SystemClock.elapsedRealtime()
                         if (now - last > 80) { last = now; put(b.copy(text = partial)) }
                     }
-                    put(done(b, out, t0))
+                    put(done(b.copy(chip = gemma.onChip), out, t0))
                     return@launch
                 }
                 val missing = withContext(Dispatchers.IO) { translator.missing(from, to) }

@@ -120,6 +120,8 @@ data class Tr(
     /** Feuille de la sélection : le choix Gemma / Bergamot est proposé ; [gemma] = Gemma choisi. */
     val canGemma: Boolean = false,
     val gemma: Boolean = false,
+    /** Traduit par Gemma sur la puce d'IA. */
+    val chip: Boolean = false,
 )
 
 class GlypheViewModel(app: Application) : AndroidViewModel(app) {
@@ -286,6 +288,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("Traduction ($k) : ${t.src}→${t.tgt}${if (t.srcAuto) " (devinée)" else ""} · ${t.status} · ${t.translated}/${t.passages} passages · ${t.ms} ms" +
                     (t.error?.let { " · $it" } ?: "") + (if (t.missing.isNotEmpty()) " · manque ${t.missing.joinToString()}" else ""))
             }
+            gemma.chipReport()?.let { appendLine("Puce d'IA : $it") }
             s.bench.forEach {
                 if (it.error != null) appendLine("Banc ${it.engineName} : ÉCHEC — ${benchErrors[it.engineName] ?: it.error}")
                 else appendLine("Banc ${it.engineName} ×${it.runs} : médiane ${it.medianMs} ms (min ${it.minMs}, max ${it.maxMs}) · ${it.words} mots · ${it.backend}")
@@ -380,8 +383,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Les moteurs lâchent [ids] : ils rouvriront le modèle là où il est désormais (ou le diront manquant). */
     private suspend fun release(ids: Set<String>) {
-        if (GemmaTranslator.MODEL in ids) gemma.forget()
-        if (ids.any { it != GemmaTranslator.MODEL }) translator.forget()
+        if (ids.any { it in GemmaTranslator.ALL }) gemma.forget()
+        if (ids.any { it !in GemmaTranslator.ALL }) translator.forget()
     }
 
     private fun refreshLocalModels() {
@@ -496,8 +499,8 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                 val used = langs.filterNotNull().distinct()
                 if (used.isNotEmpty() && downloads == null && !translator.reserveAvailable()) { put(base.copy(status = TrStatus.NoReserve)); return@launch }
                 if (useGemma) {
-                    if (!withContext(Dispatchers.IO) { gemma.installed() }) {
-                        put(base.copy(status = TrStatus.Missing, missing = listOf(GemmaTranslator.MODEL), missingBytes = gemma.sizeBytes))
+                    withContext(Dispatchers.IO) { if (gemma.installed()) null else gemma.toInstall() }?.let { g ->
+                        put(base.copy(status = TrStatus.Missing, missing = listOf(g.id), missingBytes = g.sizeBytes))
                         return@launch
                     }
                     var last = 0L
@@ -508,7 +511,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     put(base.copy(
                         status = TrStatus.Done, text = out,
-                        translated = if (same(out, source)) 0 else passages.size, ms = SystemClock.elapsedRealtime() - t0,
+                        translated = if (same(out, source)) 0 else passages.size, ms = SystemClock.elapsedRealtime() - t0, chip = gemma.onChip,
                     ))
                     return@launch
                 }

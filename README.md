@@ -72,7 +72,8 @@ Chinese is read by PaddleOCR, on its own.
 Translation uses [Bergamot](https://browser.mt/) (the engine of Firefox Translations): 13
 languages (FR EN ES DE IT PT NL PL CS SK UK RU ZH; on images, Ukrainian and Russian can only be
 target languages), source language guessed. **Gemma 4
-E2B** can translate the selection more naturally.
+E2B** can translate the selection more naturally. On a phone with a Tensor G6, a Gemma made for its
+AI chip (3.5 GB) answers almost twice as fast.
 
 ### Privacy
 
@@ -140,7 +141,7 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 | 📷 **Ouvrir** | Une photo de la galerie, une prise de vue, ou une image partagée depuis n'importe quelle app (« Lire le texte »). |
 | ✋ **Sélectionner sur l'image** | Appui long sur un mot, poignées à faire glisser ; la sélection suit l'ordre de lecture, ligne par ligne, colonne par colonne. |
 | 📋 **Copier** | La sélection, ou *Copier tout* ; les lignes coupées et les césures sont recollées (réglable). |
-| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager, et le choix entre Bergamot et Gemma. |
+| 🌐 **Traduire la sélection** | *Traduire* dans le menu de la sélection : la traduction se pose aussitôt sur l'image. *Texte traduit*, en bas, ouvre la feuille : le texte à copier ou partager, et le choix entre Bergamot et Gemma. Sur un téléphone à puce Tensor G6, un Gemma fait pour sa puce d'IA (3,5 Go) répond presque deux fois plus vite. |
 | 🖼️ **Traduire l'image** | La case *Traduire* : chaque bloc écrit dans une autre langue est recouvert de sa traduction, aux couleurs du papier et de l'encre de l'image ; *Original* pour comparer. Les blocs déjà dans la langue d'arrivée, les prix et les noms restent tels quels. |
 | 💬 **Traduire dans vos autres applis** | Sélectionnez du texte dans une page web ou un message, puis *Traduire* (parfois derrière *⋮*) : la traduction s'ouvre par-dessus la page. Dans un champ modifiable, *Remplacer* la met à la place de votre texte. Une appli sans ce menu peut partager son texte vers Glyphe. |
 | 📱 **Traduire un écran en direct** | Choisissez une appli : la traduction prend la place de son texte, et l'appli s'utilise comme d'habitude. Un bouton flottant montre l'original, change les langues ou arrête. Bergamot traduit tout de suite ; si Gemma est installé, le même bouton permet de lui faire affiner le texte quand l'écran s'arrête. À partir d'Android 14. |

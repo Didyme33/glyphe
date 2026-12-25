@@ -348,7 +348,7 @@ fun TranslateBar(
 }
 
 private fun meta(tr: Tr) = when (tr.status) {
-    TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, L("hors ligne", "offline")).joinToString(" · ")
+    TrStatus.Done -> listOf(seconds(tr.ms), tr.engine, if (tr.chip) L("puce d’IA", "AI chip") else L("hors ligne", "offline")).joinToString(" · ")
     TrStatus.Working -> if (tr.engine == "Gemma" && tr.text.isNotEmpty()) L("Gemma écrit… · hors ligne", "Gemma is writing… · offline") else "${tr.engine} · " + L("hors ligne", "offline")
     else -> "${tr.engine} · " + L("hors ligne", "offline")
 }

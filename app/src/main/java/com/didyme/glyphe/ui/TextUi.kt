@@ -272,6 +272,7 @@ private fun EngineRow(tr: Tr, actions: TrActions) = Row(verticalAlignment = Alig
         when {
             tr.gemma && tr.engine != "Gemma" -> L("trop long pour Gemma", "too long for Gemma")
             tr.engine == "Gemma" && tr.status == TrStatus.Working && tr.text.isNotEmpty() -> L("Gemma écrit…", "Gemma is writing…")
+            tr.chip && tr.status == TrStatus.Done -> L("hors ligne, sur la puce d’IA", "offline, on the AI chip")
             else -> L("hors ligne", "offline")
         },
         style = T.Meta, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,

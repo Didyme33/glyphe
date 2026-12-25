@@ -2,6 +2,8 @@ package com.didyme.glyphe.translate
 
 import android.content.Context
 import android.util.Log
+import com.didyme.glyphe.BuildConfig
+import com.didyme.glyphe.L
 import com.didyme.glyphe.models.Catalog
 import com.didyme.glyphe.text.Cjk
 import com.didyme.glyphe.models.ModelSpec
@@ -28,8 +30,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /**
- * Traduction de la sélection par Gemma 4 E2B (LiteRT-LM, sur le CPU), comme le bandeau de Touche :
- * plus naturelle que Bergamot, quelques secondes par texte. Le modèle est téléchargé par Glyphe
+ * Traduction de la sélection par Gemma 4 E2B (LiteRT-LM), comme le bandeau de Touche : plus naturelle
+ * que Bergamot, quelques secondes par texte. Sur le CPU ; ou sur la puce d'IA d'un Tensor G6, près de
+ * deux fois plus vite, si le Gemma fait pour elle ([CHIP]) est là. Si la puce le refuse, on reprend l'autre. Le modèle est téléchargé par Glyphe
  * (version autonome) ou emprunté à Réserve ; la préparation de LiteRT-LM (≈ 790 Mo) reste chez Glyphe. Gemma est libéré après 5 min sans usage.
  * Un seul fil : LiteRT-LM n'est pas appelé de deux endroits à la fois.
  */
@@ -39,16 +42,45 @@ class GemmaTranslator private constructor(context: Context) {
     private val thread = pool.asCoroutineDispatcher()
     private var engine: Engine? = null
     private var hooked = false
-    private var lent = false
+    private val lent = HashSet<String>()
+    private val guard = ChipGuard(File(ctx.noBackupFilesDir, "puce-ia"), BuildConfig.VERSION_CODE)
+    /** Refus de la puce d'IA depuis le lancement de l'appli : on ne la redemande pas. */
+    @Volatile private var refused: String? = null
     private var idle: ScheduledFuture<*>? = null
     @Volatile private var current: Conversation? = null
 
-    val spec: ModelSpec? by lazy { Catalog.get(ctx)[MODEL] }
+    /** Gemma est chargé sur la puce d'IA. */
+    @Volatile var onChip = false
+        private set
 
-    val sizeBytes get() = spec?.sizeBytes ?: 0L
+    /** Pour le rapport : ce que fait la puce d'IA, null sur un téléphone qui n'en a pas l'usage. */
+    fun chipReport(): String? = Catalog.get(ctx)[CHIP]?.let {
+        refused?.let { r -> "refusée : $r" } ?: if (guard.blocked()) "mise de côté après deux arrêts brutaux" else if (onChip) "en service" else "pas en service"
+    }
+
+    private fun chipUsable() = CHIP in Catalog.get(ctx) && refused == null && !guard.blocked()
+
+    private fun here(id: String) = Models.isLocal(ctx, id) || try { id in Reserve.installed(ctx) } catch (_: Exception) { false }
+
+    /** Le Gemma à charger : celui de la puce d'IA s'il est là et qu'elle l'accepte, sinon l'autre. */
+    private fun chosen(): String? = CHIP.takeIf { chipUsable() && here(it) } ?: MODEL.takeIf { here(it) }
 
     /** Gemma est téléchargé ici, ou dans Réserve. */
-    fun installed(): Boolean = Models.isLocal(ctx, MODEL) || try { MODEL in Reserve.installed(ctx) } catch (_: Exception) { false }
+    fun installed(): Boolean = chosen() != null
+
+    /** Le Gemma à proposer quand aucun n'est là : celui de la puce d'IA si ce téléphone et Réserve le connaissent. */
+    fun toInstall(): ModelSpec {
+        val all = Catalog.get(ctx)
+        return (if (chipUsable() && (BuildConfig.AUTONOMOUS || knownToReserve())) all[CHIP] else null) ?: all.getValue(MODEL)
+    }
+
+    /** Une version plus ancienne de Réserve ignore ce modèle : elle ne saurait pas l'installer. */
+    private fun knownToReserve(): Boolean = try {
+        ctx.contentResolver.query(Reserve.MODELS, null, null, null, null)?.use { c ->
+            val id = c.getColumnIndexOrThrow("id")
+            generateSequence { if (c.moveToNext()) c.getString(id) else null }.any { it == CHIP }
+        } ?: false
+    } catch (_: Exception) { false }
 
     /**
      * Traduit [text] de [src] vers [tgt] ; [onText] reçoit le texte complet au fil de l'écriture.
@@ -75,13 +107,39 @@ class GemmaTranslator private constructor(context: Context) {
         val job = coroutineContext[Job]
         return withContext(thread) {
             idle?.cancel(false)
-            val e = prepare()
+            var out: String? = null
+            if (engine == null || onChip) try {
+                prepare()
+                if (onChip) out = answer(job, system, prompt, maxTokens, onText)
+            } catch (e: Exception) {
+                // Un échec de la puce d'IA : le Gemma ordinaire prend la suite, s'il est là.
+                if (!onChip || job?.isCancelled == true) throw e
+                refuse(e)
+                if (!here(MODEL)) throw e
+            } finally {
+                // Rendue, annulée ou refusée : tout sauf un arrêt brutal de l'appli.
+                guard.passed()
+            }
+            (out ?: run { prepare(); answer(job, system, prompt, maxTokens, onText) }).also {
+                idle = pool.schedule({ close() }, 5, TimeUnit.MINUTES)
+            }
+        }
+    }
+
+    private fun refuse(e: Exception) {
+        Log.w("Glyphe", "traduction : la puce d'IA refuse Gemma", e)
+        refused = (e.message ?: e.javaClass.simpleName).take(400)
+        close()
+    }
+
+    private fun answer(job: Job?, system: String, prompt: String, maxTokens: Int, onText: (String) -> Unit): String {
             val config = ConversationConfig(
                 systemInstruction = Contents.of(system),
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3, seed = 1234),
+                // La puce d'IA choisit elle-même les mots : elle n'accepte pas ces réglages.
+                samplerConfig = if (onChip) null else SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3, seed = 1234),
                 maxOutputToken = maxTokens.coerceAtMost(CONTEXT / 2),
             )
-            val out = e.createConversation(config).use { conv ->
+            return engine!!.createConversation(config).use { conv ->
                 current = conv
                 val handle = job?.invokeOnCompletion { if (it != null) conv.cancelProcess() }
                 val sb = StringBuilder()
@@ -98,35 +156,36 @@ class GemmaTranslator private constructor(context: Context) {
                 failure?.let { throw it }
                 clean(sb.toString())
             }
-            idle = pool.schedule({ close() }, 5, TimeUnit.MINUTES)
-            out
-        }
     }
 
-    private fun prepare(): Engine {
-        engine?.let { return it }
-        val m = spec ?: error("Gemma absent du catalogue")
-        val local = Models.isLocal(ctx, MODEL)
+    /** Charge Gemma s'il ne l'est pas : sur la puce d'IA si possible ([onChip]), sinon sur le CPU. */
+    private fun prepare() {
+        if (engine != null) return
+        val id = chosen() ?: error(L("Gemma n’est pas installé", "Gemma is not installed"))
+        val m = Catalog.get(ctx).getValue(id)
+        val local = Models.isLocal(ctx, id)
+        onChip = id == CHIP
         // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
         if (!local && !hooked) { System.loadLibrary("LiteRt"); ReserveFs.hook("libLiteRt.so"); System.loadLibrary("litertlm_jni"); ReserveFs.hook("liblitertlm_jni.so"); hooked = true }
-        if (!local && !lent) { Reserve.lend(ctx, MODEL, com.didyme.glyphe.L("Traduire le texte sélectionné", "Translate the selected text")); lent = true }
+        if (!local && id !in lent) { Reserve.lend(ctx, id, L("Traduire le texte sélectionné", "Translate the selected text")); lent += id }
+        if (onChip) guard.starting()
         val t0 = System.nanoTime()
         val cache = File(ctx.noBackupFilesDir, "litertlm-cache").apply { mkdirs() }
         val e = Engine(EngineConfig(
-            modelPath = if (local) File(Models.dir(ctx, MODEL), m.path("model")).path else "/reserve/$MODEL/${m.path("model")}",
-            backend = Backend.CPU(threadCount = 4),
-            maxNumTokens = CONTEXT,
+            modelPath = if (local) File(Models.dir(ctx, id), m.path("model")).path else "/reserve/$id/${m.path("model")}",
+            backend = if (onChip) Backend.NPU(nativeLibraryDir = ctx.applicationInfo.nativeLibraryDir) else Backend.CPU(threadCount = 4),
+            // Le Gemma de la puce d'IA est préparé pour 4 096 jetons, sans autre choix.
+            maxNumTokens = if (onChip) 4096 else CONTEXT,
             cacheDir = cache.absolutePath,
         )).apply { initialize() }
-        Log.i("Glyphe", "traduction : Gemma prêt en ${(System.nanoTime() - t0) / 1_000_000} ms")
+        Log.i("Glyphe", "traduction : Gemma prêt en ${(System.nanoTime() - t0) / 1_000_000} ms" + if (onChip) ", puce d'IA" else "")
         engine = e
-        return e
     }
 
     /** Un modèle a changé (téléchargé, ou changé dans Réserve) : on rechargera, et on empruntera de nouveau. */
-    fun forget() { pool.execute { close(); lent = false } }
+    fun forget() { pool.execute { close(); lent.clear() } }
 
-    private fun close() { engine?.close(); engine = null }
+    private fun close() { engine?.close(); engine = null; onChip = false }
 
     companion object {
         @Volatile private var instance: GemmaTranslator? = null
@@ -135,6 +194,9 @@ class GemmaTranslator private constructor(context: Context) {
         fun get(ctx: Context): GemmaTranslator = instance ?: synchronized(this) { instance ?: GemmaTranslator(ctx).also { instance = it } }
 
         const val MODEL = "gemma-4-e2b-litert"
+        /** Le même Gemma, préparé par Google pour la puce d'IA du Tensor G6. */
+        const val CHIP = "gemma-4-e2b-g6"
+        val ALL = setOf(MODEL, CHIP)
         /** Contexte : texte + traduction. Au moins 2 048 (en dessous, LiteRT-LM refuse d'allouer). */
         const val CONTEXT = 2048
         /** Au-delà, le texte ne tient pas avec sa traduction : Bergamot s'en charge. */
