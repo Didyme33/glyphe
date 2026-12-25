@@ -288,7 +288,7 @@ class GlypheViewModel(app: Application) : AndroidViewModel(app) {
                 appendLine("Traduction ($k) : ${t.src}→${t.tgt}${if (t.srcAuto) " (devinée)" else ""} · ${t.status} · ${t.translated}/${t.passages} passages · ${t.ms} ms" +
                     (t.error?.let { " · $it" } ?: "") + (if (t.missing.isNotEmpty()) " · manque ${t.missing.joinToString()}" else ""))
             }
-            gemma.chipReport()?.let { appendLine("Puce d'IA : $it") }
+            gemma.chipReport()?.let { appendLine("Tensor G6 : $it") }
             s.bench.forEach {
                 if (it.error != null) appendLine("Banc ${it.engineName} : ÉCHEC — ${benchErrors[it.engineName] ?: it.error}")
                 else appendLine("Banc ${it.engineName} ×${it.runs} : médiane ${it.medianMs} ms (min ${it.minMs}, max ${it.maxMs}) · ${it.words} mots · ${it.backend}")
